@@ -1,0 +1,11 @@
+.env
+data/*
+!data/.gitkeep
+exports/*
+!exports/.gitkeep
+config/*.yaml
+!config/examples/
+__pycache__/
+*.pyc
+.venv/
+venv/

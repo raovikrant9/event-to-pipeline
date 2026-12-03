@@ -1,0 +1,119 @@
+# Config reference (`config/event.yaml`)
+
+One YAML file per event. It's the only thing you change to run a new show or a new client.
+Start from an example:
+
+```bash
+python run.py init --from config/examples/industrial-equipment-show.yaml    # or food-processing-expo.yaml
+```
+
+Every command checks the config first and lists any problems before it runs.
+
+---
+
+## `slug` (required)
+
+Lower-case letters, digits and dashes. Names the state folder (`data/<slug>/`) and the exports.
+Each event gets its own folder, so several can run side by side.
+
+## `event` (required)
+
+| Key | Meaning |
+|---|---|
+| `name` | the event's name. Goes into the fit prompt and the sequencer CSV's `event` column. |
+| `industry` | what the event is about, in plain words ("food and beverage processing, packaging"). Used in website searches to tell same-named companies apart, and by the fit judge to decide `relevant_to_event`. Be specific: it matters more than it looks. |
+| `noun` | optional: "show", "conference", "expo". For your copy; use the word the industry uses. |
+
+## `source`: where the exhibitor list comes from (stage 10)
+
+| Key | Meaning |
+|---|---|
+| `type` | `csv`, `expocad` or `mapyourshow` |
+| `path` | `csv`: the file. `mapyourshow`: the JSON the browser snippet downloads, or a folder of saved detail pages. |
+| `url` | `expocad`: the floorplan URL, `https://<host>.expocad.com/Events/<code>/index.html` |
+| `booth_staff` | optional: a MapYourShow export whose booth contacts are attached to matching exhibitors (any source type) |
+| `expected_count` | optional: the exhibitor count the event advertises. Stage 10 warns if your list is under 90% of it. |
+
+How to get each kind of list: README, [Getting the exhibitor list](../README.md#getting-the-exhibitor-list).
+
+## `icp`: who you sell to (stage 40)
+
+This is the fit judge's brief. It's pasted into the LLM's instructions (see `etp/fit.py`), so
+write it the way you'd brief a new SDR.
+
+```yaml
+icp:
+  product: >
+    What you sell, to whom, and why they buy. One paragraph.
+  good_fit:
+    - what a high-fit exhibitor looks like (one line each)
+  bad_fit:
+    - what a low-fit one looks like
+  exclusions:            # name: rule. If one applies, fit = low and exclusion = that name
+    software: the product is software
+    competitor: sells what we sell
+    wrong_company: the website found is clearly not this exhibitor
+  min_fit: medium        # high | medium | low: stages 50-60 only work exhibitors at this fit or better
+```
+
+The judge returns, for every exhibitor: `what_they_sell`, `who_they_sell_to`, `category`,
+`relevant_to_event`, `fit`, `exclusion`, `fit_reason`, `evidence`, `confidence`. Keep a
+`wrong_company` exclusion: it lets the judge flag website mismatches, which stage 45 re-checks.
+After changing `icp:`, re-judge with `python run.py stage s40_fit --spend --force`.
+
+## `research`: what to look for on websites (stage 30, optional)
+
+```yaml
+research:
+  signals:
+    outside_sales: [find a rep, territory manager, request a quote]
+    ecommerce: [add to cart, checkout]
+    hiring_sales: [outside sales representative]   # matched on careers pages only
+```
+
+Families and phrases are yours (lower-case, plain substring match). Found phrases are passed to
+the fit judge as evidence. A family named `hiring_sales` is matched only against careers/jobs
+pages. Leave the section out to use the defaults in `stages/s30_research.py`.
+
+## `people`: who to reach at each exhibitor (stage 50)
+
+```yaml
+people:
+  per_company_cap: 3
+  max_pages: 1              # Prospeo roster pages of 25 per company, 1 credit each
+  small_company_max: 8      # a roster smaller than this = a small company
+  exclude: ['\bassistant\b', '\bformer\b', inside sales, marketing]
+  personas:
+    - name: sales_leader
+      match: ['(vp|vice president|director|head).*\bsales\b']
+      exclude: [operations]
+    - name: owner
+      match: ['\bowner\b', '\bpresident\b']
+      only_small: true
+```
+
+| Key | Meaning |
+|---|---|
+| `per_company_cap` | most people kept per exhibitor (default 4) |
+| `max_pages` | roster pages pulled per exhibitor (default 1). Raise for big companies. |
+| `small_company_max` | companies whose roster is smaller than this count as small (default 0 = never) |
+| `exclude` | regex patterns: a title matching any is never picked |
+| `personas` | checked in order, first match wins; order is contact priority. Booth staff come before roster people of the same persona. |
+| `personas[].match` / `exclude` | regex patterns (case-insensitive) the title must / must not match |
+| `personas[].only_small` | use this persona only at small companies (the owner is the sales lead there) |
+
+Patterns are Python regular expressions matched against the lower-cased title after shorthand is
+expanded ("Sr." → senior, "Dir." → director, "Mgr" → manager, "&" → and). Quote patterns that
+contain `\`, `?`, `:` or `#` with single quotes. Test a rule for free:
+
+```bash
+python -c "import yaml; from etp.people import classify; c = yaml.safe_load(open('config/event.yaml'))['people']; print(classify('Sr. Dir. of Sales', c))"
+```
+
+## `contacts`: emails (stage 60)
+
+| Key | Meaning |
+|---|---|
+| `verifiers` | list, all must pass: `kitt` (passes on `valid`), `millionverifier` (passes on `ok`). Default `[kitt]`. Put the cheaper one first: the chain stops at the first failure. |
+| `suppress` | domains or emails never to contact: customers, open deals, competitors, opt-outs |
+| `suppress_file` | a CSV with `email`, `domain` or `website` columns, same purpose |

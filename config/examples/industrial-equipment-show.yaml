@@ -1,0 +1,71 @@
+# Example: a (fictional) sales-training firm working an industrial equipment trade show.
+# It wants manufacturers and distributors that run outside sales teams, and to meet their
+# sales leaders at the show. The event, the list and every company in the demo are invented.
+# Copy to config/event.yaml (`python run.py init --from <this file>`). Fields: docs/CONFIG.md.
+
+slug: industrial-expo-2027
+event:
+  name: Midwest Industrial Equipment Expo 2027
+  industry: industrial equipment, plant maintenance and fluid handling   # used in searches and the fit judge
+  noun: show                     # "show" or "conference": use the word the industry uses
+
+# ---- Stage 10: where the exhibitor list comes from ----------------------------------------
+source:
+  type: csv                      # csv | expocad | mapyourshow
+  path: examples/demo/exhibitors.csv
+  booth_staff: examples/demo/mapyourshow_booth_staff.json   # optional MapYourShow export
+  expected_count: 20             # what the event advertises; warns if your list is much shorter
+  # type: expocad
+  # url: https://<organiser>.expocad.com/Events/<event code>/index.html
+
+# ---- Stage 40: who you sell to (the fit judge reads this) ----------------------------------
+icp:
+  product: >
+    We run sales training and coaching programmes for outside sales teams: territory planning,
+    discovery calls, quoting and negotiation. Buyers are VPs of Sales and sales directors at
+    companies whose reps visit customers in person.
+  good_fit:
+    - manufacturers or distributors with their own outside / field sales reps (rep locator, territory managers)
+    - quote-driven, considered sales of equipment or components to plant and maintenance buyers
+    - visibly hiring sales reps
+  bad_fit:
+    - pure e-commerce or catalogue sellers with no reps
+    - a one or two person shop
+    - companies that sell only through independent rep agencies they don't manage
+  exclusions:                    # name: rule. If one applies, fit = low and exclusion = name
+    software: the product is software, sold by remote demo
+    association: associations, councils, societies, publications, government bodies
+    ecommerce_retail: sells self-serve online or in retail stores, no outside sales
+    wrong_company: the website found is clearly not this exhibitor
+  min_fit: medium                # stages 50-60 only work exhibitors at this fit or better
+
+# ---- Stage 30: phrases to look for on each website (optional; these are the defaults) ------
+research:
+  signals:
+    outside_sales: [find a rep, rep locator, territory manager, regional sales, outside sales, sales engineer,
+                    request a quote, where to buy, find a distributor, branch locator, account managers]
+    ecommerce: [add to cart, checkout, buy now, free shipping, shop]
+    software: [saas, free trial, per user, book a demo]
+    hiring_sales: [territory sales manager, outside sales representative, sales representative]
+
+# ---- Stage 50: who to reach at each exhibitor ---------------------------------------------
+people:
+  per_company_cap: 3
+  max_pages: 1                   # roster pages of 25 per company (1 Prospeo credit each)
+  small_company_max: 8           # roster smaller than this = small company (enables only_small personas)
+  exclude: ['\bassistant\b', '\bformer\b', inside sales, marketing, '\bhr\b', controller, customer service]
+  personas:                      # checked in order; order = contact priority
+    - name: sales_leader
+      match: ['(vp|vice president|director|head).*\b(sales|business development)\b', 'national sales manager',
+              'chief (revenue|sales|commercial) officer']
+    - name: field_manager
+      match: ['(regional|area|district) sales manager']
+    - name: owner
+      match: ['\bowner\b', '\bpresident\b', '\bceo\b']
+      only_small: true           # the owner is the sales lead only at small companies
+
+# ---- Stage 60: emails ----------------------------------------------------------------------
+contacts:
+  verifiers: [kitt]              # all listed must pass: kitt, millionverifier
+  suppress: [bluestemhydraulics.test]   # domains or emails never to contact (customers, competitors...)
+  # suppress_file: config/suppress.csv       # or a CSV with email / domain / website columns

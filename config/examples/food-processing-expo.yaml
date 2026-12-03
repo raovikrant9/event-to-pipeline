@@ -1,0 +1,49 @@
+# Example: a (fictional) packaging-materials supplier at a food and beverage processing expo.
+# Same engine, a different buyer: here the people are in operations and procurement, not sales.
+
+slug: food-processing-expo
+event:
+  name: Food & Beverage Processing Expo (example)
+  industry: food and beverage processing, packaging and plant operations
+  noun: expo
+
+source:
+  type: expocad                  # pulls the public directory + floorplan
+  url: https://example.expocad.com/Events/fbpx27/index.html
+  booth_staff: data/mapyourshow_booth_staff.json   # optional, from extractors/mapyourshow_snippet.js
+
+icp:
+  product: >
+    We supply recyclable flexible packaging film and pouches to food and beverage manufacturers,
+    with short-run printing and on-site line trials.
+  good_fit:
+    - food or beverage brands and co-packers that run their own production lines
+    - companies launching new SKUs or moving to recyclable packaging
+  bad_fit:
+    - equipment makers, ingredient traders and service providers exhibiting to the same audience
+    - restaurants and retailers
+  exclusions:
+    software: the product is software
+    association: associations, publications, government bodies
+    competitor: sells packaging film or pouches itself
+    wrong_company: the website found is clearly not this exhibitor
+  min_fit: high
+
+people:
+  per_company_cap: 3
+  max_pages: 2
+  small_company_max: 10
+  exclude: ['\bassistant\b', '\bformer\b', '\bintern\b', sales, marketing]
+  personas:
+    - name: packaging_lead
+      match: ['packaging (engineer|manager|director|development)', 'head of packaging']
+    - name: operations
+      match: ['(vp|vice president|director|head).*\b(operations|manufacturing|supply chain)\b', 'plant manager']
+    - name: procurement
+      match: ['(procurement|purchasing|sourcing) (manager|director|lead)', '\bbuyer\b']
+    - name: owner
+      match: ['\bowner\b', '\bfounder\b', '\bpresident\b']
+      only_small: true
+
+contacts:
+  verifiers: [kitt, millionverifier]

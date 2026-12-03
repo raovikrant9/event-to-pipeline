@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""event-to-pipeline: one command to drive the pipeline. `python run.py -h` for help.
+
+  python run.py demo                                   # whole pipeline offline on an invented event, no keys
+  python run.py detect https://<event site>            # can we get this event's exhibitor list? (free)
+  python run.py init --from config/examples/<x>.yaml   # create config/event.yaml
+  python run.py all                                    # stages 10 -> 60, stops before anything paid
+  python run.py all --spend                            # ... and runs the paid parts
+  python run.py stage s40_fit --spend --limit 10       # one stage
+  python run.py status                                 # where the event is, spend per stage
+  python run.py export [--min-fit high]                # exhibitors, contacts and sequencer CSVs
+  python run.py push --campaign <id> [--confirm]       # sendable contacts -> SmartLead (dry run first)
+
+Options that apply everywhere: --config <path> (default config/event.yaml, or $EVENT_CONFIG).
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import os
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+if len(sys.argv) > 1 and sys.argv[1] == "demo":  # must be set before providers are imported
+    os.environ["DEMO_MODE"] = "1"
+
+from etp import config as config_mod  # noqa: E402
+from etp.common import demo_mode, load, say, state_dir  # noqa: E402
+
+PIPELINE = ["s10_exhibitors", "s20_resolve", "s30_research", "s40_fit", "s45_recheck", "s50_people", "s60_contacts"]
+STAGES = PIPELINE + ["s90_export", "s95_push"]
+DEMO_CONFIG = ROOT / "config" / "examples" / "industrial-equipment-show.yaml"
+
+
+def context(cfg_path: str | None) -> dict:
+    cfg = config_mod.load(cfg_path)
+    return {"cfg": cfg, "slug": ("demo-" if demo_mode() else "") + cfg["slug"]}
+
+
+def stage(name: str, ctx: dict, opts: dict) -> None:
+    importlib.import_module(f"stages.{name}").run(ctx, opts)
+
+
+def cmd_status(ctx: dict) -> None:
+    slug = ctx["slug"]
+    ex, res, fit, ppl, ct = (load(slug, n) for n in ("exhibitors", "resolve", "fit", "people", "contacts"))
+    say(f"event: {ctx['cfg']['event']['name']}   data: data/{slug}/")
+    say(f"exhibitors {len(ex)} | websites {sum(1 for r in res.values() if r.get('url'))} | judged {len(fit)}")
+    if fit:
+        c: dict = {}
+        for f in fit.values():
+            c[f.get("fit", "error")] = c.get(f.get("fit", "error"), 0) + 1
+        say("   fit: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
+    n_people = sum(len(v.get("people") or []) for v in ppl.values())
+    if n_people:
+        say(f"people picked: {n_people} at {sum(1 for v in ppl.values() if v.get('people'))} exhibitors")
+    if ct:
+        s: dict = {}
+        for r in ct.values():
+            s[r.get("status", "error")] = s.get(r.get("status", "error"), 0) + 1
+        say("   emails: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items(), key=lambda kv: -kv[1])))
+    led = load(slug, "spend")
+    say("spend so far:" if led else "spend so far: nothing")
+    for st, provs in sorted(led.items()):
+        say(f"   {st:14} " + ", ".join(f"{p} {n:g}" for p, n in provs.items()))
+
+
+def cmd_demo() -> None:
+    say("DEMO MODE: an invented event, invented companies on .test domains and invented people.\n"
+        "No keys, no network, nothing spent.\n")
+    ctx = context(str(DEMO_CONFIG))
+    shutil.rmtree(state_dir(ctx["slug"]), ignore_errors=True)
+    for s in PIPELINE:
+        say("")
+        stage(s, ctx, {"spend": True})
+    say("")
+    stage("s90_export", ctx, {})
+    say("\nDEMO DONE. Open exports/demo-*_exhibitors.csv (read fit + fit_reason) and *_contacts.csv\n"
+        "(read status + hold_reason). Then: python run.py init --from config/examples/industrial-equipment-show.yaml")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", choices=["demo", "detect", "init", "all", "stage", "status", "export", "push"])
+    ap.add_argument("targets", nargs="*", help="stage name | event url")
+    ap.add_argument("--config", help="event config (default config/event.yaml or $EVENT_CONFIG)")
+    ap.add_argument("--from", dest="src", help="init: example config to copy")
+    ap.add_argument("--spend", action="store_true", help="run the paid parts (otherwise stop and show the cost)")
+    ap.add_argument("--force", action="store_true", help="redo work that is already done")
+    ap.add_argument("--limit", type=int, help="only process the first N items in a stage")
+    ap.add_argument("--min-fit", dest="min_fit", choices=["high", "medium", "low"], help="export: lowest fit to include")
+    ap.add_argument("--campaign", help="push: SmartLead campaign id")
+    ap.add_argument("--confirm", action="store_true", help="push: actually upload (otherwise a dry run)")
+    a = ap.parse_args()
+    opts = {k: v for k, v in vars(a).items() if k not in ("command", "targets", "config", "src")}
+
+    if a.command == "demo":
+        return cmd_demo()
+    if a.command == "detect":
+        if len(a.targets) != 1:
+            ap.error("usage: run.py detect <event url>")
+        from etp.extractors.detect import report
+        for line in report(a.targets[0]):
+            say(line)
+        return
+    if a.command == "init":
+        dest = config_mod.path_for(a.config)
+        if dest.exists():
+            return say(f"config exists: {dest.relative_to(ROOT)} (kept)")
+        src = Path(a.src) if a.src else DEMO_CONFIG
+        src = src if src.is_absolute() else ROOT / src
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(src, dest)
+        return say(f"created {dest.relative_to(ROOT)} from {src.relative_to(ROOT)}. Edit `source:` and `icp:`, "
+                   "then: python run.py all")
+    ctx = context(a.config)
+    if a.command == "all":
+        for s in PIPELINE:
+            say("")
+            stage(s, ctx, opts)
+    elif a.command == "stage":
+        if len(a.targets) != 1 or a.targets[0] not in STAGES:
+            ap.error(f"usage: run.py stage <name>. Stages: {', '.join(STAGES)}")
+        stage(a.targets[0], ctx, opts)
+    elif a.command == "status":
+        cmd_status(ctx)
+    elif a.command == "export":
+        stage("s90_export", ctx, opts)
+    elif a.command == "push":
+        stage("s95_push", ctx, opts)
+
+
+if __name__ == "__main__":
+    main()
