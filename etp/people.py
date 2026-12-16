@@ -3,8 +3,8 @@
 Titles are matched with case-insensitive regular expressions. A title matching the global
 `exclude` list is dropped. Personas are checked in order and the first that matches (and
 whose own `exclude` doesn't) wins; order is also contact priority. Booth staff the exhibitor
-listed for the event come before roster people of the same persona, because they're the
-ones actually at the booth.
+listed for the event, and people who said on LinkedIn they're going, come before roster people
+of the same persona, because they're the ones who'll be there.
 
 Small companies: below `people.small_company_max` employees (or with no roster titles that
 match), the owner or president often IS the sales leader. Personas can include those titles
@@ -50,13 +50,13 @@ def same_person(a: dict, b: dict) -> bool:
 
 
 def select(candidates: list[dict], people_cfg: dict, small: bool = False) -> list[dict]:
-    """Classify, order (persona, then booth staff first) and cap per company."""
+    """Classify, order (persona, then people known to be going) and cap per company."""
     picked = []
     for c in candidates:
         r = classify(c.get("title"), people_cfg, small)
         if r:
             picked.append({**c, "persona": r[0], "priority": r[1]})
-    picked.sort(key=lambda p: (p["priority"], 0 if p.get("from_booth") else 1, p.get("name") or ""))
+    picked.sort(key=lambda p: (p["priority"], 0 if p.get("from_booth") or p.get("attending") else 1, p.get("name") or ""))
     out: list[dict] = []
     for p in picked:
         twin = next((o for o in out if same_person(o, p)), None)
@@ -66,6 +66,6 @@ def select(candidates: list[dict], people_cfg: dict, small: bool = False) -> lis
         # The same person from the booth list and the roster: keep one, with what each knows.
         if not twin.get("email") and p.get("email"):
             twin.update(email=p["email"], email_source=p.get("email_source"))
-        for k in ("provider_id", "database", "linkedin_url"):
+        for k in ("provider_id", "database", "linkedin_url", "attending"):
             twin[k] = twin.get(k) or p.get(k)
     return out[: int(people_cfg.get("per_company_cap") or 4)]

@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import re
 
-from etp.common import company_key, save, say
+from etp.attendance import attach
+from etp.common import company_key, load, save, say
 from etp.extractors import csv_list, expocad, mapyourshow
 
 SPONSOR = re.compile(r"\s*[-|(]?\s*\b(corporate |title |platinum |gold |silver |bronze )?sponsor\b\)?", re.I)
@@ -71,9 +72,9 @@ def run(ctx, opts) -> None:
                     "email": r.get("email") or "", "city": r.get("city") or "", "state": r.get("state") or "",
                     "country": r.get("country") or "", "categories": r.get("categories") or "",
                     "source": r.get("source") or src["type"], "staff": staff}
-    save(slug, "exhibitors", out)
-
     n_staff = sum(len(e["staff"]) for e in out.values())
+    save(slug, "exhibitors", attach(dict(out), load(slug, "attendance")))  # keep what stage 15 found
+
     say(f"10 exhibitors: {len(raw)} rows -> {len(out)} unique exhibitors"
         + (f", {infra} show-infrastructure booths dropped" if infra else "")
         + (f", {n_staff} booth staff attached" if n_staff else ""))
@@ -85,4 +86,4 @@ def run(ctx, opts) -> None:
     exp = src.get("expected_count")
     if exp and len(out) < 0.9 * int(exp):
         say(f"   WARNING: {len(out)} exhibitors but the event advertises ~{exp}. The list may be partial.")
-    say("10 done. Next: stage 20 (find each exhibitor's website).")
+    say("10 done. Next: stage 15 (who's posting about it, optional), then stage 20.")

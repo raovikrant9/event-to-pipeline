@@ -6,7 +6,10 @@
   (`status`, `hold_reason`, `verification`, `esp`).
 - `<slug>_sequencer.csv`: only `send` contacts, with the columns most sequencers import
   (email, first_name, last_name, company_name, website, title) plus event fields you can use
-  as merge variables (booth, persona, what_they_sell, fit_reason, event).
+  as merge variables (booth, persona, what_they_sell, fit_reason, event). Check `exhibiting` before
+  writing "saw you're exhibiting": people stage 15 found can be going without a booth.
+- `<slug>_attendance.csv`: everyone stage 15 saw going, with the post, including press and the people
+  it couldn't place.
 
 Free. `--min-fit high` limits the exhibitors file to that fit and better.
 """
@@ -19,11 +22,13 @@ from etp.fit import ORDER, meets
 
 EX_COLS = ["company", "booth", "website", "url_confidence", "what_they_sell", "who_they_sell_to", "category",
            "relevant_to_event", "fit", "exclusion", "fit_reason", "evidence", "confidence", "people", "sendable",
-           "city", "state", "country", "source"]
-CT_COLS = ["company", "booth", "fit", "persona", "name", "first_name", "last_name", "title", "from_booth",
-           "linkedin_url", "email", "email_source", "status", "hold_reason", "verification", "esp"]
+           "exhibiting", "city", "state", "country", "source"]
+CT_COLS = ["company", "exhibiting", "booth", "fit", "persona", "name", "first_name", "last_name", "title", "from_booth",
+           "seen_going", "post_url", "linkedin_url", "email", "email_source", "status", "hold_reason", "verification", "esp"]
 SQ_COLS = ["email", "first_name", "last_name", "company_name", "website", "title", "linkedin_url", "booth",
-           "persona", "what_they_sell", "fit_reason", "event"]
+           "persona", "what_they_sell", "fit_reason", "event", "exhibiting", "seen_going"]
+AT_COLS = ["role", "name", "title", "company", "how", "booth_in_post", "booth_owner", "linkedin_url", "posted_by",
+           "post_date", "post_url", "post_text"]
 
 
 def rows(ctx) -> tuple[list[dict], list[dict]]:
@@ -39,6 +44,9 @@ def rows(ctx) -> tuple[list[dict], list[dict]]:
             send += c.get("status") == "send"
             cts.append({**p, **{n: c[n] for n in ("name", "first_name", "last_name") if c.get(n)},
                         "key": k, "company": e["company"], "booth": e["booth"], "fit": f.get("fit", ""),
+                        "exhibiting": "no" if e.get("attending_only") else "yes",
+                        "seen_going": (p.get("attending") or {}).get("how") or "",
+                        "post_url": (p.get("attending") or {}).get("post_url") or "",
                         "linkedin_url": c.get("linkedin_url") or p.get("linkedin_url") or "",
                         "email": c.get("email") or "", "email_source": c.get("email_source") or "",
                         "status": c.get("status") or "not checked", "hold_reason": c.get("hold_reason") or "",
@@ -49,7 +57,8 @@ def rows(ctx) -> tuple[list[dict], list[dict]]:
                                                       "relevant_to_event", "fit", "exclusion", "fit_reason",
                                                       "evidence", "confidence")},
                     "website": r.get("url") or e.get("website") or "", "url_confidence": r.get("confidence", ""),
-                    "people": len(people), "sendable": send})
+                    "people": len(people), "sendable": send,
+                    "exhibiting": "no" if e.get("attending_only") else "yes"})
     exs.sort(key=lambda x: (ORDER.get(x["fit"] or "low", 3), -x["sendable"], x["company"].lower()))
     return exs, cts
 
@@ -72,4 +81,7 @@ def run(ctx, opts) -> None:
     _write(out / f"{slug}_exhibitors.csv", EX_COLS, exs)
     _write(out / f"{slug}_contacts.csv", CT_COLS, cts)
     _write(out / f"{slug}_sequencer.csv", SQ_COLS, send)
+    seen = load(slug, "attendance")
+    if seen:
+        _write(out / f"{slug}_attendance.csv", AT_COLS, seen["people"] + seen["review"])
     say(f"90 export: {len(exs)} exhibitors, {len(cts)} contacts, {len(send)} sendable -> exports/{slug}_*.csv")

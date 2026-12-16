@@ -11,10 +11,12 @@ research, fit and quality-gate code paths, not shortcuts.
 """
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
+import json
 import re
 
-from ..common import company_key
+from ..common import ROOT, company_key
 
 
 def _h(*parts) -> int:
@@ -180,3 +182,34 @@ def verify(email: str, name: str) -> dict:
 
 def add_leads(campaign_id: str, leads: list[dict]) -> int:
     raise SystemExit("Pushing to a sequencer is disabled in demo mode.")
+
+
+# ---------------------------------------------------------------- linkedin posts and replies ----
+def search_posts(keyword: str, page: int) -> tuple[list[dict], int]:
+    posts = json.loads((ROOT / "examples" / "demo" / "linkedin_posts.json").read_text())
+    for p in posts:  # dated relative to today, so the demo never goes stale
+        p["date"] = (dt.date.today() - dt.timedelta(days=p.pop("days_ago"))).isoformat()
+    return (posts, len(posts)) if page == 1 else ([], len(posts))
+
+
+EMAIL_ANSWERS = [
+    ("positive", "Happy to talk. I'm at the booth most of Wednesday, mornings are quieter."),
+    ("sent", ""), ("replied", "Who else in our industry have you worked with?"), ("sent", ""), ("sent", ""),
+    ("negative", "We run our training in-house, so this isn't for us."), ("sent", ""),
+]
+LINKEDIN_ANSWERS = [("accepted", ""), ("sent", ""), ("replied", "Thanks for reaching out. Stop by and say hello."),
+                    ("sent", ""), ("sent", "")]
+
+
+def _answers(people: list[str], answers: list[tuple]) -> dict[str, dict]:
+    today = dt.date.today().isoformat()
+    picked = {p: answers[i % len(answers)] for i, p in enumerate(sorted(people))}
+    return {p: {"status": s, "text": t, "at": "" if s == "sent" else today} for p, (s, t) in picked.items()}
+
+
+def email_replies(campaign_id: str, emails: list[str]) -> dict[str, dict]:
+    return _answers(emails, EMAIL_ANSWERS)
+
+
+def linkedin_replies(campaign_id: str, profiles: list[str]) -> dict[str, dict]:
+    return _answers(profiles, LINKEDIN_ANSWERS)

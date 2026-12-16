@@ -18,6 +18,7 @@ DEFAULT = ROOT / "config" / "event.yaml"
 FIT_LEVELS = ["high", "medium", "low"]
 SOURCES = ("csv", "expocad", "mapyourshow")
 VERIFIERS = ("kitt", "millionverifier")
+POST_SOURCES = ("rapidapi", "csv")
 LINKEDIN_FIELDS = ("first_name", "company", "title", "booth", "what_they_sell", "event")
 
 
@@ -88,8 +89,24 @@ def check(cfg: dict) -> list[str]:
     if li:
         if not li.get("note"):
             errs.append("`linkedin.note` (the connection request text) is required when `linkedin` is set")
-        for k in ("note", "followup"):
+        for k in ("note", "followup", "note_attending", "followup_attending"):
             bad = [f for f in re.findall(r"\{([^}]*)\}", li.get(k) or "") if f not in LINKEDIN_FIELDS]
             if bad:
                 errs.append(f"linkedin.{k}: unknown fields {bad} (known: {', '.join(LINKEDIN_FIELDS)})")
+    at = cfg.get("attendance")
+    if at:
+        if at.get("source") not in POST_SOURCES:
+            errs.append(f"`attendance.source` must be one of {', '.join(POST_SOURCES)}")
+        elif at["source"] == "csv" and not at.get("file"):
+            errs.append("`attendance.file` (your posts) is required for attendance.source csv")
+        kws = at.get("keywords")
+        if not isinstance(kws, list) or not any(re.sub(r"\b20\d\d\b|\W", "", str(k)) for k in kws):
+            errs.append("`attendance.keywords` needs a list with at least one name people use for the event")
+    dk = cfg.get("docket") or {}
+    for i, z in enumerate(dk.get("zones") or []):
+        if not isinstance(z, dict) or not z.get("name"):
+            errs.append(f"docket.zones[{i}] needs a `name` (and `from`/`to` booth numbers or a `prefix`)")
+    for i, x in enumerate(dk.get("events") or []):
+        if not isinstance(x, dict) or not x.get("title"):
+            errs.append(f"docket.events[{i}] needs a `title`")
     return errs

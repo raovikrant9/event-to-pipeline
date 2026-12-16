@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- The docket's layout. Stage 98 fills in the data: edit this file, not the one in exports/. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Floor docket</title>
+<style>
+:root{
+  --ink:#14181B; --paper:#F7F8F8; --surface:#FFFFFF; --line:#DFE3E4; --muted:#5C666B; --faint:#869096;
+  --accent:#1F6F5C; --accent-ink:#FFFFFF; --accent-soft:#E6F1EE; --booked:#14181B; --focus:#1F6F5C; --press:#ECEFEF;
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --t-xl:26px; --t-l:18px; --t-m:16px; --t-s:14px; --t-xs:12px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --ink:#EEF1F1; --paper:#101314; --surface:#191D1F; --line:#2B3235; --muted:#A0A9AD; --faint:#758085;
+  --accent-soft:#17302A; --booked:#7FD1BC; --focus:#7FD1BC; --press:#22282A; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --ink:#EEF1F1; --paper:#101314; --surface:#191D1F; --line:#2B3235; --muted:#A0A9AD; --faint:#758085;
+  --accent-soft:#17302A; --booked:#7FD1BC; --focus:#7FD1BC; --press:#22282A; color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--paper)}
+body{color:var(--ink);font-family:var(--font);font-size:var(--t-m);line-height:1.45;-webkit-text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--paper)}
+.wrap{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 calc(env(safe-area-inset-bottom,0px) + var(--s5))}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+.head{padding-block:var(--s4) var(--s2)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:var(--s3)}
+.head h1{margin:0;font-size:var(--t-xl);font-weight:700;letter-spacing:-.01em;line-height:1.1}
+.head p{margin:var(--s1) 0 0;color:var(--muted);font-size:var(--t-s)}
+.tally{display:flex;gap:var(--s2);flex:0 0 auto}
+.tally div{display:flex;align-items:baseline;gap:5px;height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+.tally b{font-size:var(--t-l);font-weight:700;font-variant-numeric:tabular-nums;align-self:center}
+.tally span{font-size:var(--t-xs);color:var(--muted);align-self:center}
+.tally .bk{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.tally .bk span{color:var(--accent-ink)}
+
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--paper);padding-block:var(--s2);border-bottom:1px solid var(--line);margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding-inline:max(16px,env(safe-area-inset-left,0px))}
+.search{width:100%;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 var(--s4);font-size:16px;-webkit-appearance:none;appearance:none}
+.search::placeholder{color:var(--faint)}
+
+.sec{display:flex;flex-direction:column;gap:2px;margin:var(--s4) 0 var(--s2)}
+.sec b{font-size:var(--t-l);font-weight:700}
+.sec span{font-size:var(--t-s);color:var(--muted)}
+.list{display:flex;flex-direction:column;gap:var(--s2)}
+
+.row{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row>summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:var(--s1);padding:var(--s3) var(--s4) var(--s4)}
+.row>summary::-webkit-details-marker{display:none}
+.row>summary:active{background:var(--press)}
+.r1{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:28px;flex-wrap:wrap}
+.booth{font-weight:700;font-size:var(--t-s);font-variant-numeric:tabular-nums;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:3px 8px}
+.booth.tbd{background:transparent;color:var(--muted);border:1px dashed var(--line)}
+.meta{display:flex;align-items:center;gap:var(--s2);font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.st{font-weight:700;border-radius:6px;padding:3px 7px;border:1px solid var(--line);color:var(--ink)}
+.st.booked{background:var(--booked);color:var(--paper);border-color:var(--booked)}
+.co{font-size:var(--t-l);font-weight:700;line-height:1.25;margin:var(--s1) 0 0;overflow-wrap:anywhere}
+.does{color:var(--muted);font-size:var(--t-s)}
+.flag{font-size:var(--t-xs);font-weight:700;margin-top:2px}
+.flag.quiet{font-weight:500;color:var(--muted)}
+.who{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin-top:var(--s2);padding-top:var(--s2);border-top:1px solid var(--line)}
+.wn{min-width:0;display:flex;flex-direction:column;font-size:var(--t-s);line-height:1.3}
+.wn b{font-weight:700;overflow-wrap:anywhere}
+.wn span{color:var(--muted);font-size:var(--t-xs)}
+.lib{flex:0 0 auto;display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:10px;background:var(--ink);color:var(--paper);font-size:var(--t-s);font-weight:700;text-decoration:none}
+.lib:active{opacity:.8}
+.tier{display:inline-flex;align-items:center;gap:5px;font-size:var(--t-xs);font-weight:700;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 7px;white-space:nowrap}
+.tier i{width:8px;height:8px;border-radius:2px;background:var(--tc)}
+.t-high{--tc:#1F9D7A}.t-medium{--tc:#D49A14}.t-low{--tc:#869096}
+.tiers{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--s3)}
+.tf{height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:var(--t-xs);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.tf b{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.tf i{width:8px;height:8px;border-radius:2px;background:var(--tc)}
+.tf[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.tf[aria-pressed="true"] b{color:inherit;opacity:.75}
+.row[data-st="talked"] .co,.row[data-st="follow"] .co,.row[data-st="skip"] .co{color:var(--muted)}
+.row[open]>summary .does{display:none}
+
+.body{display:flex;flex-direction:column;gap:var(--s4);padding:0 var(--s4) var(--s4);border-top:1px solid var(--line);padding-top:var(--s4)}
+.blk{display:flex;flex-direction:column;gap:var(--s1);min-width:0}
+.lbl{font-size:var(--t-xs);font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.txt{margin:0;overflow-wrap:anywhere}
+.sub{margin:0;color:var(--muted);font-size:var(--t-s)}
+.said{margin:0;padding:var(--s3);background:var(--accent-soft);border-radius:10px;overflow-wrap:anywhere}
+.said q{quotes:none}
+.said small{display:block;color:var(--muted);font-size:var(--t-xs);margin-top:6px}
+.said a{color:inherit;font-weight:700;text-underline-offset:3px}
+.people{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.people li{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);min-height:48px;border-top:1px solid var(--line)}
+.people li:first-child{border-top:none}
+.people span{min-width:0;overflow-wrap:anywhere}
+.people em{font-style:normal;color:var(--muted);display:block;font-size:var(--t-xs)}
+.people a{font-size:var(--t-s);font-weight:700;color:var(--ink);white-space:nowrap;min-height:44px;display:inline-flex;align-items:center;padding:0 var(--s1);text-decoration:underline;text-underline-offset:3px}
+.sent{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;background:var(--accent);color:var(--accent-ink);border-radius:4px;padding:1px 5px;vertical-align:1px}
+.talks{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.talks li{font-size:var(--t-s);overflow-wrap:anywhere}
+.talks b{font-variant-numeric:tabular-nums}
+.outs{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}
+.out{min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--paper);font-size:var(--t-s);font-weight:700;cursor:pointer;padding:0 4px}
+.out:active{background:var(--press)}
+.out[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.out.bk[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.empty{padding:var(--s6) 0;text-align:center;color:var(--muted)}
+.foot{margin-top:var(--s5);font-size:var(--t-xs);color:var(--muted);line-height:1.6}
+
+.plan{background:var(--accent-soft);border:1px solid var(--line);border-radius:14px;padding:var(--s3) var(--s4) var(--s4);display:flex;flex-direction:column;gap:var(--s2)}
+.plan b{font-size:var(--t-m)}
+.plan ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:var(--t-s)}
+.acc{font-weight:700;border-radius:6px;padding:3px 7px;border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+.acc.rsvp{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.links{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.ghost{display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:var(--t-s);font-weight:700;text-decoration:none}
+
+.nav{position:relative;margin-top:var(--s2);margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)))}
+.halls{display:flex;gap:var(--s2);overflow-x:auto;padding:0 max(16px,env(safe-area-inset-right,0px)) 2px max(16px,env(safe-area-inset-left,0px));scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding-inline:max(16px,env(safe-area-inset-left,0px));max-width:560px;margin:0 auto}
+.halls::-webkit-scrollbar{display:none}
+.nav{display:flex;align-items:center;gap:4px;margin-inline:0}
+.nav .halls{flex:1 1 auto;min-width:0;padding:0 2px 2px;margin:0}
+.arr{flex:0 0 auto;width:40px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:22px;font-weight:700;line-height:1;cursor:pointer;color:var(--ink)}
+.arr:disabled{opacity:.3;cursor:default}
+.arr:not(:disabled):active{background:var(--press)}
+#tiers{margin:var(--s2) 0 0}
+#tiers[hidden]{display:none}
+.tf.all{--tc:transparent}
+.tkey{font-size:var(--t-xs);color:var(--muted);margin:6px 0 0}
+.hall{flex:0 0 auto;scroll-snap-align:start;height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:var(--t-s);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.hall i{font-style:normal;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.hall[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.hall[aria-pressed="true"] i{color:inherit;opacity:.75}
+@media (max-width:340px){:root{--t-xl:22px;--t-l:17px}.tally div:not(.bk){display:none}.out{font-size:13px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div class="top">
+      <h1>Floor docket</h1>
+      <div class="tally" aria-live="polite">
+        <div class="bk"><b id="nBooked">0</b><span>booked</span></div>
+        <div><b id="nTalked">0</b><span>talked</span></div>
+      </div>
+    </div>
+    <p id="sub"></p>
+  </header>
+
+  <div class="bar">
+    <input id="q" class="search" type="search" placeholder="Search company, person, booth or event" autocomplete="off" aria-label="Search company, person, booth or event">
+    <nav class="nav" aria-label="Sections"><button type="button" class="arr" id="al" aria-label="Scroll sections left">‹</button><div class="halls" id="halls"></div><button type="button" class="arr" id="ar" aria-label="Scroll sections right">›</button></nav>
+    <div id="tiers"></div>
+  </div>
+
+  <main id="out"></main>
+  <p class="foot" id="foot"></p>
+</div>
+
+<script>
+const DOCKET=/*DATA*/{};
+const DATA=DOCKET.cards, EVENTS=DOCKET.events, PLAN=DOCKET.plan;
+const $=id=>document.getElementById(id);
+const esc=s=>(s==null?"":String(s)).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const OUT={talked:"Talked",booked:"Booked",follow:"Follow up"};
+const EOUT={rsvpd:"RSVP'd",going:"Going",skip:"Skip"};
+const FITS=["high","medium","low"], cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const HALLS=[["rep","Replies"],["events","Side events"],["contacted","Contacted"],["all","All"],
+  ...[...new Set(DATA.map(o=>o.zone).filter(Boolean))].map(z=>["z:"+z,z]),["none","No booth"]];
+
+/* What you tap is kept in this browser, separately for each event. */
+const KEY="docket:"+DOCKET.slug+":";
+const get=(k,d)=>{try{return localStorage.getItem(KEY+k)||d}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(KEY+k,v)}catch(e){}};
+let ST={};try{ST=JSON.parse(get("out","{}"))||{}}catch(e){}
+let view=get("view",""), fit=get("fit",""), q="";
+
+const inHall=(o,h)=>h==="all"?true:h==="rep"?o.replies.length>0:h==="contacted"?o.contacted>0:h==="none"?!o.booth:"z:"+o.zone===h;
+const count=h=>h==="events"?EVENTS.length:DATA.filter(o=>inHall(o,h)).length;
+const byFit=l=>fit?l.filter(o=>o.fit===fit):l;
+const matches=(o,s)=>[o.co,o.booth,...o.more,o.does,...o.team.flatMap(p=>[p.n,p.t])].join(" ").toLowerCase().includes(s);
+const day=d=>{const x=/^\d{4}-\d\d-\d\d$/.test(d)?new Date(d+"T12:00:00"):null;
+  return x?x.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}):d;};
+const out=(u,label,cls,aria)=>u?`<a class="${cls}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"${aria?` aria-label="${esc(aria)}"`:""}>${label}</a>`:"";
+const blk=(label,html)=>`<div class="blk"><span class="lbl">${label}</span>${html}</div>`;
+const sec=(title,sub)=>`<div class="sec"><b>${esc(title)}</b><span>${esc(sub)}</span></div>`;
+const buttons=(id,opts,main)=>`<div class="outs">${Object.keys(opts).map(k=>`<button type="button" class="out${k===main?" bk":""}" data-id="${esc(id)}" data-k="${k}" aria-pressed="${ST[id]===k}">${opts[k]}</button>`).join("")}</div>`;
+
+/* ---------- side events ---------- */
+function eside(e){const st=ST[e.id], rsvp=/rsvp|regist|invite/i.test(e.access);
+  return `${e.access?`<span class="acc${rsvp?" rsvp":""}">${rsvp?"RSVP":"Open"}</span>`:""}${st?`<span class="st${st==="skip"?"":" booked"}">${EOUT[st]}</span>`:""}`;}
+const erow=e=>`<details class="row" data-id="${esc(e.id)}" data-st="${ST[e.id]||""}"><summary>
+    <span class="r1"><span class="booth">${esc(e.day?day(e.day):"Date TBC")}${e.start?" "+esc(e.start):""}${e.end?"–"+esc(e.end):""}</span><span class="meta">${eside(e)}</span></span>
+    <span class="co">${esc(e.title)}</span><span class="does">${esc([e.host,e.where].filter(Boolean).join(" · "))}</span>
+  </summary><div class="body"></div></details>`;
+function ebody(e){
+  return [["Hosted by",e.host],["Where",[e.where,e.booth&&"booth "+e.booth].filter(Boolean).join(", ")],["Who can go",e.access],["Why go",e.why]]
+    .filter(x=>x[1]).map(([l,t])=>blk(l,`<p class="txt">${esc(t)}</p>`)).join("")
+    +(e.url?`<div class="links">${out(e.url,"Details","ghost")}</div>`:"")+blk("Your plan",buttons(e.id,EOUT,"going"));}
+
+/* ---------- company cards ---------- */
+function flag(o){
+  if(o.replies.length){const r=o.replies[0];
+    return `<span class="flag">${esc(r.n)}: ${esc(r.lab.toLowerCase())} ${r.ch==="email"?"by email":"on LinkedIn"}</span>`;}
+  if(o.contacted) return `<span class="flag">${o.contacted} ${o.contacted===1?"person":"people"} contacted, no answer yet</span>`;
+  if(o.talks.length) return `<span class="flag quiet">${esc(day(o.talks[0].day))} ${esc(o.talks[0].start)}: ${esc(o.talks[0].title)}</span>`;
+  return "";}
+const side=o=>{const st=ST[o.id];
+  return `<span class="tier t-${esc(o.fit)}"><i></i>${esc(cap(o.fit))} fit</span>${st?`<span class="st${st==="booked"?" booked":""}">${OUT[st]}</span>`:""}`;};
+const contact=o=>{const p=o.team[0]; if(!p) return "";
+  return `<span class="who"><span class="wn"><b>${esc(p.n)}</b>${p.t?`<span>${esc(p.t)}</span>`:""}</span>${out(p.li,"LinkedIn","lib",p.n+" on LinkedIn")}</span>`;};
+const row=o=>`<details class="row" data-id="${esc(o.id)}" data-st="${ST[o.id]||""}"><summary>
+    <span class="r1"><span class="booth${o.booth?"":" tbd"}">${o.booth?esc(o.booth):"No booth"}</span><span class="meta">${side(o)}</span></span>
+    <span class="co">${esc(o.co)}</span>${o.does?`<span class="does">${esc(o.does)}</span>`:""}${flag(o)}${contact(o)}
+  </summary><div class="body"></div></details>`;
+function body(o){
+  let h=o.replies.map(r=>blk(`${esc(r.n)} · ${esc(r.lab)}${r.at?" · "+esc(day(r.at)):""}`,
+    (r.txt?`<p class="said"><q>${esc(r.txt)}</q></p>`:"")+(r.next?`<p class="txt"><b>Next:</b> ${esc(r.next)}</p>`:""))).join("");
+  if(o.more.length) h+=blk("Also at booth",`<p class="txt">${o.more.map(esc).join(" · ")}</p>`);
+  if(o.note) h+=blk("Note",`<p class="txt">${esc(o.note)}</p>`);
+  if(o.why) h+=blk("Why they're on your list",`<p class="txt">${esc(o.why)}</p>`);
+  if(o.does) h+=blk("What they do",`<p class="txt">${esc(o.does)}</p>${o.to?`<p class="sub">Sells to ${esc(o.to)}</p>`:""}`);
+  if(o.post) h+=blk("Their post",`<p class="said"><q>${esc(o.post.txt)}${o.post.txt.length>=260?"…":""}</q><small>${esc(o.post.by)}${o.post.url?" · "+out(o.post.url,"Open post",""):""}</small></p>`);
+  if(o.talks.length) h+=blk("Hosting",`<ul class="talks">${o.talks.map(t=>`<li><b>${esc(day(t.day))} ${esc(t.start)}</b> · ${esc(t.title)}${t.where?` · ${esc(t.where)}`:""}</li>`).join("")}</ul>`);
+  if(o.team.length) h+=blk("People",`<ul class="people">${o.team.map(p=>`<li><span>${esc(p.n)}${p.lab?`<span class="sent">${esc(p.lab)}</span>`:""}<em>${esc([p.t,p.how].filter(Boolean).join(" · "))}</em></span>${out(p.li,"LinkedIn","",p.n+" on LinkedIn")}</li>`).join("")}</ul>`);
+  return h+blk("Outcome",buttons(o.id,OUT,"booked"));}
+
+/* ---------- views ---------- */
+const list=rows=>rows.length?`<div class="list">${rows.map(row).join("")}</div>`:`<p class="empty">No ${esc(fit)} fit companies here. Tap All to show everything.</p>`;
+function repView(){
+  const c=DOCKET.counts, rank=o=>Math.min(...o.team.map(p=>p.rank));
+  return (PLAN.length?`<div class="sec"></div><div class="plan"><b>Do these first</b><ol>${PLAN.map(p=>`<li>${esc(p)}</li>`).join("")}</ol></div>`:"")
+    +sec("Replies",`${c.contacted} people contacted, ${c.answered} answered. Open a card for the message and the next step.`)
+    +list(byFit(DATA.filter(o=>o.replies.length)).sort((a,b)=>rank(a)-rank(b)));}
+function eventsView(){
+  const days=[...new Set(EVENTS.map(e=>e.day))];
+  return days.map(d=>sec(d?day(d):"Date TBC",`${EVENTS.filter(e=>e.day===d).length} on the list`)+`<div class="list">${EVENTS.filter(e=>e.day===d).map(erow).join("")}</div>`).join("");}
+const SUB={all:"Every company on your list, by booth number",contacted:"Companies where you've contacted someone",none:"Going, but not exhibiting. Message them to meet up."};
+function render(){
+  $("halls").innerHTML=HALLS.filter(([h])=>count(h)).map(([h,n])=>`<button class="hall" type="button" data-h="${esc(h)}" aria-pressed="${!q&&view===h}">${esc(n)} <i>${count(h)}</i></button>`).join("");
+  const s=q.trim().toLowerCase(), base=s?DATA.filter(o=>matches(o,s)):DATA.filter(o=>inHall(o,view));
+  $("tiers").hidden=!s&&view==="events";
+  $("tiers").innerHTML=`<div class="tiers" role="group" aria-label="Filter by fit" style="margin:0">${["",...FITS.filter(f=>DATA.some(o=>o.fit===f))].map(f=>
+    `<button type="button" class="tf t-${f||"all"}${f?"":" all"}" data-t="${f}" aria-pressed="${fit===f}">${f?"<i></i>":""}${f?cap(f):"All"} <b>${f?base.filter(o=>o.fit===f).length:base.length}</b></button>`).join("")}</div>`;
+  if(s){
+    const ev=EVENTS.filter(e=>[e.title,e.host,e.where,e.why].join(" ").toLowerCase().includes(s)), hits=byFit(base), n=ev.length+hits.length;
+    $("out").innerHTML=n?sec(`${n} match${n>1?"es":""}`,"Companies and side events")+`<div class="list">${ev.map(erow).join("")}${hits.map(row).join("")}</div>`:`<p class="empty">Nothing matches "${esc(q)}".</p>`;
+  } else if(view==="events") $("out").innerHTML=eventsView();
+  else if(view==="rep") $("out").innerHTML=repView();
+  else $("out").innerHTML=sec(HALLS.find(x=>x[0]===view)[1],SUB[view]||"By booth number")+list(byFit(base));
+  const act=document.querySelector('.hall[aria-pressed="true"]');
+  if(act){const c=act.parentNode;c.scrollLeft=Math.max(0,act.offsetLeft-c.offsetLeft-c.clientWidth/2+act.offsetWidth/2);}
+  tally(); arrows();}
+function arrows(){const c=$("halls");$("al").disabled=c.scrollLeft<=2;$("ar").disabled=c.scrollLeft+c.clientWidth>=c.scrollWidth-2;}
+function tally(){const v=Object.values(ST);
+  $("nBooked").textContent=v.filter(x=>x==="booked").length;
+  $("nTalked").textContent=v.filter(x=>OUT[x]).length;}
+
+const byId=Object.fromEntries(DATA.map(o=>[o.id,o])), evById=Object.fromEntries(EVENTS.map(e=>[e.id,e]));
+$("out").addEventListener("toggle",e=>{
+  const d=e.target; if(!d.classList.contains("row")||!d.open) return;
+  const b=d.querySelector(".body"), id=d.dataset.id;
+  if(!b.innerHTML) b.innerHTML=evById[id]?ebody(evById[id]):body(byId[id]);
+},true);
+$("out").addEventListener("click",e=>{
+  const btn=e.target.closest(".out"); if(!btn) return;
+  const id=btn.dataset.id, k=btn.dataset.k, d=btn.closest(".row");
+  if(ST[id]===k) delete ST[id]; else ST[id]=k;
+  put("out",JSON.stringify(ST)); d.dataset.st=ST[id]||"";
+  d.querySelectorAll(".out").forEach(b=>b.setAttribute("aria-pressed",String(ST[id]===b.dataset.k)));
+  d.querySelector(".meta").innerHTML=evById[id]?eside(evById[id]):side(byId[id]);
+  tally();
+});
+$("halls").addEventListener("click",e=>{const b=e.target.closest(".hall"); if(!b) return;
+  view=b.dataset.h; q=""; $("q").value=""; put("view",view); render(); window.scrollTo({top:0});});
+$("tiers").addEventListener("click",e=>{const b=e.target.closest(".tf"); if(!b) return; fit=b.dataset.t; put("fit",fit); render();});
+$("al").addEventListener("click",()=>$("halls").scrollBy({left:-200,behavior:"smooth"}));
+$("ar").addEventListener("click",()=>$("halls").scrollBy({left:200,behavior:"smooth"}));
+$("halls").addEventListener("scroll",arrows,{passive:true});
+window.addEventListener("resize",arrows);
+let t;$("q").addEventListener("input",e=>{q=e.target.value;clearTimeout(t);t=setTimeout(render,120);});
+
+document.title=DOCKET.event+" docket";
+$("sub").textContent=[DOCKET.event,DOCKET.dates.map(day).join(" to "),DOCKET.venue].filter(Boolean).join(" · ");
+$("foot").textContent=`Built ${day(DOCKET.built)}. `+(DOCKET.pulled?`Replies as of ${day(DOCKET.pulled)}. `:"No replies pulled yet. ")+"What you tap is saved in this browser only.";
+if(fit&&!DATA.some(o=>o.fit===fit)) fit="";
+if(!HALLS.some(([h])=>h===view&&count(h))) view=count("rep")?"rep":"all";
+render();
+</script>
+</body>
+</html>

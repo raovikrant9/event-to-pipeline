@@ -5,6 +5,7 @@
   python run.py detect https://<event site>            # can we get this event's exhibitor list? (free)
   python run.py init --from config/examples/<x>.yaml   # create config/event.yaml, asks which contact database you have
   python run.py database [<name> [<csv file>]]         # show the choices / change it
+  python run.py stage s15_attendance --spend [--force] # people posting on LinkedIn that they're going (optional)
   python run.py all                                    # stages 10 -> 60, stops before anything paid
   python run.py all --spend                            # ... and runs the paid parts
   python run.py stage s40_fit --spend --limit 10       # one stage
@@ -12,6 +13,8 @@
   python run.py export [--min-fit high]                # exhibitors, contacts and sequencer CSVs
   python run.py push --campaign <id> [--confirm]       # sendable contacts -> SmartLead (dry run first)
   python run.py linkedin --campaign <uuid> [--confirm] # people without a usable email -> Outflo (dry run first)
+  python run.py replies                                # read answers back from SmartLead and Outflo
+  python run.py docket                                 # one HTML page to work the floor from
 
 Options that apply everywhere: --config <path> (default config/event.yaml, or $EVENT_CONFIG).
 """
@@ -34,8 +37,9 @@ from etp import config as config_mod  # noqa: E402
 from etp.common import demo_mode, load, say, state_dir  # noqa: E402
 from etp.providers import databases  # noqa: E402
 
-PIPELINE = ["s10_exhibitors", "s20_resolve", "s30_research", "s40_fit", "s45_recheck", "s50_people", "s60_contacts"]
-STAGES = PIPELINE + ["s90_export", "s95_push", "s96_outflo_push"]
+PIPELINE = ["s10_exhibitors", "s15_attendance", "s20_resolve", "s30_research", "s40_fit", "s45_recheck", "s50_people",
+            "s60_contacts"]
+STAGES = PIPELINE + ["s90_export", "s95_push", "s96_outflo_push", "s97_replies", "s98_docket"]
 DEMO_CONFIG = ROOT / "config" / "examples" / "industrial-equipment-show.yaml"
 
 
@@ -102,15 +106,16 @@ def cmd_demo() -> None:
         say("")
         stage(s, ctx, {"spend": True})
     say("")
-    stage("s90_export", ctx, {})
-    say("\nDEMO DONE. Open exports/demo-*_exhibitors.csv (read fit + fit_reason) and *_contacts.csv\n"
+    for s in ("s90_export", "s97_replies", "s98_docket"):
+        stage(s, ctx, {})
+    say("\nDEMO DONE. Open exports/demo-*_docket.html in a browser: that's what you take to the show.\nThen open exports/demo-*_exhibitors.csv (read fit + fit_reason) and *_contacts.csv\n"
         "(read status + hold_reason). Then: python run.py init --from config/examples/industrial-equipment-show.yaml")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["demo", "detect", "init", "all", "stage", "status", "export", "push", "linkedin",
-                                        "database"])
+                                        "replies", "docket", "database"])
     ap.add_argument("targets", nargs="*", help="stage name | event url | database name")
     ap.add_argument("--config", help="event config (default config/event.yaml or $EVENT_CONFIG)")
     ap.add_argument("--from", dest="src", help="init: example config to copy")
@@ -120,6 +125,7 @@ def main() -> None:
     ap.add_argument("--min-fit", dest="min_fit", choices=["high", "medium", "low"], help="export: lowest fit to include")
     ap.add_argument("--campaign", help="push: SmartLead campaign id, linkedin: Outflo campaign uuid")
     ap.add_argument("--confirm", action="store_true", help="push, linkedin: actually upload (otherwise a dry run)")
+    ap.add_argument("--attendees", action="store_true", help="push: people going whose company isn't exhibiting")
     a = ap.parse_args()
     opts = {k: v for k, v in vars(a).items() if k not in ("command", "targets", "config", "src")}
 
@@ -162,6 +168,10 @@ def main() -> None:
         stage("s95_push", ctx, opts)
     elif a.command == "linkedin":
         stage("s96_outflo_push", ctx, opts)
+    elif a.command == "replies":
+        stage("s97_replies", ctx, opts)
+    elif a.command == "docket":
+        stage("s98_docket", ctx, opts)
 
 
 if __name__ == "__main__":

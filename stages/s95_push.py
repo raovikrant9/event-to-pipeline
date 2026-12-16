@@ -3,6 +3,9 @@
     python run.py push --campaign 123456             # dry run: shows what would be sent
     python run.py push --campaign 123456 --confirm   # uploads
 
+Exhibitors and people from companies that aren't exhibiting need different copy, so they go to different
+campaigns: this pushes exhibitors, and `--attendees` pushes the others.
+
 Uploads only `send` contacts not pushed before (tracked in data/<slug>/pushed.json), with the
 event fields as custom variables for your copy ({{booth}}, {{what_they_sell}}...). It never
 starts the campaign: you review it and press start in SmartLead. Disabled in demo mode.
@@ -26,7 +29,12 @@ def run(ctx, opts) -> None:
         raise SystemExit("Give a campaign: python run.py push --campaign <id> (or set SMARTLEAD_CAMPAIGN_ID).")
     pushed = load(slug, "pushed")
     _, cts = rows(ctx)
-    todo = [c for c in cts if c["status"] == "send" and c["email"] not in pushed]
+    want = "no" if opts.get("attendees") else "yes"
+    new = [c for c in cts if c["status"] == "send" and c["email"] not in pushed]
+    todo = [c for c in new if c["exhibiting"] == want]
+    if len(new) > len(todo):
+        say(f"   {len(new) - len(todo)} " + ("exhibitor contacts left for a run without --attendees" if want == "no" else
+            "people who aren't exhibiting left out: push them to their own campaign with --attendees"))
     say(f"95 push: {len(todo)} new sendable contacts for SmartLead campaign {cid}")
     if not todo:
         return

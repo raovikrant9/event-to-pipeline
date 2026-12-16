@@ -22,6 +22,7 @@ Each event gets its own folder, so several can run side by side.
 |---|---|
 | `name` | the event's name. Goes into the fit prompt and the sequencer CSV's `event` column. |
 | `industry` | what the event is about, in plain words ("food and beverage processing, packaging"). Used in website searches to tell same-named companies apart, and by the fit judge to decide `relevant_to_event`. Be specific: it matters more than it looks. |
+| `start`, `end`, `venue` | optional: dates as `YYYY-MM-DD`, and the place. Shown on the docket. The year also tells stage 15 last year's posts from this year's. |
 | `noun` | optional: "show", "conference", "expo". For your copy; use the word the industry uses. |
 
 ## `source`: where the exhibitor list comes from (stage 10)
@@ -35,6 +36,28 @@ Each event gets its own folder, so several can run side by side.
 | `expected_count` | optional: the exhibitor count the event advertises. Stage 10 warns if your list is under 90% of it. |
 
 How to get each kind of list: README, [Getting the exhibitor list](../README.md#getting-the-exhibitor-list).
+
+## `attendance`: people posting that they're going (stage 15, optional)
+
+```yaml
+attendance:
+  source: rapidapi        # or csv, with `file:`
+  keywords: [Acme Expo, AcmeExpo 2027]
+  days: 30
+  max_pages: 10
+  press: [Acme Weekly]
+```
+
+| Key | Meaning |
+|---|---|
+| `source` | `rapidapi` (a third-party LinkedIn scraper, needs `RAPIDAPI_KEY`) or `csv` (posts you collected) |
+| `keywords` | every name people use for the event. A post must contain one; years and `#` are ignored when matching |
+| `days` | ignore posts older than this when collected (default 30) |
+| `max_pages` | pages of 10 posts per keyword, 1 call each (default 10) |
+| `press` | trade press and organisers to leave out. Names with words like magazine, media or association already are |
+| `file` | `csv` only. Columns: `author_name, author_type, author_headline, author_url, post_url, posted_date, text` |
+
+The rules are plain text matching in `etp/attendance.py`. If the wrong posts get through, adjust them there.
 
 ## `icp`: who you sell to (stage 40)
 
@@ -153,7 +176,42 @@ Optional. Setup in Outflo: [LINKEDIN.md](LINKEDIN.md).
 |---|---|
 | `note` | the connection request text |
 | `followup` | optional: the message after they accept |
+| `note_attending`, `followup_attending` | the same, for people whose company isn't exhibiting. Without `note_attending` they're left out |
 | `note_limit` | longest note allowed (default 200, LinkedIn's limit on free accounts; 300 with Premium) |
 
 Fields you can use: `{first_name}`, `{company}`, `{title}`, `{booth}`, `{what_they_sell}`, `{event}`.
 Anyone missing a field you use, or whose note comes out too long, is left out and counted in the dry run.
+
+## `replies`: answers from another tool (stage 97)
+
+SmartLead and Outflo campaigns you pushed to are read automatically. For anything else:
+
+```yaml
+replies:
+  file: replies.csv     # email or linkedin_url, status, and optionally text, date
+```
+
+Statuses: `positive`, `replied`, `accepted`, `negative`, `unsubscribed`, `bounced`, `sent`.
+
+## `docket`: extras for the floor page (stage 98, all optional)
+
+```yaml
+docket:
+  zones:
+    - {name: West Hall, prefix: W}              # booths starting with W
+    - {name: Main floor, from: 1000, to: 2999}  # or a number range
+  plan: [Pick up badges before 8]
+  notes:
+    Acme Pumps: They just opened a Texas branch.
+    Pat Doe: Knows our founder. Say hello first.
+  events:
+    - {day: 2027-04-13, start: "17:30", end: "19:00", title: Opening reception, host: Organisers, where: Terrace,
+       booth: "", access: RSVP, why: Sales leads go, url: https://example.com}
+```
+
+| Key | Meaning |
+|---|---|
+| `zones` | tabs, first match wins. Without it booths are grouped by letter and thousand |
+| `plan` | to-dos at the top. The strongest replies are added below them, up to 6 in total |
+| `notes` | by company (shown on its card) or by person (replaces the suggested next step) |
+| `events` | receptions, talks, demos. One with a `booth` also shows on that company's card. Quote times: `"17:30"` |

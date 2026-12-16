@@ -15,6 +15,10 @@ Exhibitor list → website → ICP fit → people → verified, sendable contact
   user before adding `--spend`. Always run 20 → 30 → 40 on `--limit 10` first and show the verdicts
   (`export`, then `fit` + `fit_reason`) before spending on the whole floor.
 - If fit verdicts are wrong, change `icp:` and re-run `s40_fit --spend --force`; don't hand-edit verdicts.
+- **Attendance (stage 15)** is optional and uses a third-party LinkedIn scraper. Tell the user that and let them
+  choose; don't add `attendance:` for them. Re-run it with `--spend --force` in the last two weeks before a show.
+- **Docket:** `replies` then `docket`. Never publish or commit the HTML: it holds names and messages.
+- People with `exhibiting: no` need their own copy and campaign (`push --attendees`, `linkedin.note_attending`).
 - **Never** run `push --confirm` or `linkedin --confirm` without the user's explicit go for that campaign. Never treat a
   `hold_*` contact as sendable by email. Show the `linkedin` dry run (messages and who was left out) first.
 - Portal extraction (MapYourShow snippet) only on portals the user is legitimately logged into.

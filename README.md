@@ -1,10 +1,13 @@
 # event-to-pipeline
 
-Turn **any trade show or conference** into a worked sales pipeline. Give it the exhibitor list,
+Turn **any trade show or conference** into a worked sales pipeline, and a page to work the floor from. Give it the exhibitor list,
 describe who you sell to in one YAML file, and it finds every exhibitor's real website, reads it,
 judges which exhibitors fit your ICP (with a reason for each), picks the right people at the ones
 that do (booth staff first), and gives you verified emails that are safe to send, as CSVs or
-straight into a sequencer.
+straight into a sequencer. It can also find people who said on LinkedIn that they're going, read back
+who answered, and build a **docket**: one HTML page for your phone, with replies first, then every booth.
+
+<img src="docs/images/docket.png" width="720" alt="The demo docket on a phone: what to do first, a reply with the next step, and a person going without a booth. All names are invented.">
 
 ```
  exhibitor list ──▶ 10 exhibitors ──▶ 20 resolve ──▶ 30 research ──▶ 40 fit ──▶ 45 recheck
@@ -18,6 +21,9 @@ straight into a sequencer.
        booth staff + roster,   suppression → email → quality gate     exhibitors,   SmartLead
        persona rules           → MX → verifiers → send | hold_<why>   contacts,     96 linkedin
                                                                       sequencer CSV  Outflo (optional)
+                                                                                         │
+ 15 attendance (optional): people posting on LinkedIn                                     ▼
+ that they're going join the list after stage 10                       98 docket ◀── 97 replies
 ```
 
 Built for **GTM engineers, RevOps teams and outbound agencies** who work events for themselves
@@ -49,17 +55,21 @@ list is built to hit every path you'll meet at a real event:
 - an exhibitor whose name collides with a consumer brand (stage 45 catches and fixes it),
 - a software vendor, an association and an online store (judged low fit, with the reason),
 - booth staff from a portal export, including a shared `info@` inbox (held by the quality gate),
-- an existing customer on the suppression list.
+- an existing customer on the suppression list,
+- LinkedIn posts: an exhibitor's VP, someone going without a booth, trade press, last year's recap,
+- replies on both channels, so the docket has something to show.
 
 ```
 10 exhibitors: 24 rows -> 20 unique exhibitors, 3 show-infrastructure booths dropped, 3 booth staff attached
-40 done: high 10, medium 4, low 6
+15 done: 5 people | attendee 1, exhibitor 2, press_or_organiser 1, unplaced 1
+40 done: high 11, medium 4, low 6
 45 done: 1 corrected to a better-matching website
-50 done: 39 people | sales_leader 30, field_manager 9
-60 done: send 14, hold_unverified 5, hold_no_email 11, hold_no_mx 6, hold_gate 1, hold_suppressed 2
+50 done: 40 people | sales_leader 32, field_manager 8
+60 done: send 14, hold_unverified 5, hold_no_email 12, hold_no_mx 6, hold_gate 1, hold_suppressed 2
+98 docket: 16 companies, 41 people, 15 answers -> exports/demo-industrial-expo-2027_docket.html
 ```
 
-Open `exports/demo-*_exhibitors.csv` and read `fit` and `fit_reason`, then `*_contacts.csv` and
+Open `exports/demo-*_docket.html` in a browser first. Then open `exports/demo-*_exhibitors.csv` and read `fit` and `fit_reason`, then `*_contacts.csv` and
 read `status` and `hold_reason`. Every decision is written down.
 
 ---
@@ -83,6 +93,7 @@ python3 run.py init --from config/examples/industrial-equipment-show.yaml   # cr
 | **one of** `PROSPEO_API_KEY`, `APOLLO_API_KEY`, `HUNTER_API_KEY`, `PDL_API_KEY`, or none with a CSV export | company rosters and work emails, stages 50 + 60, from [the database you have](#your-contact-database) | differs a lot: [comparison](docs/CONFIG.md#enrichment-your-contact-database-stages-50--60) |
 | `KITT_API_KEY` / `MILLIONVERIFIER_API_KEY` | email verification, stage 60 (the ones listed in `contacts.verifiers`) | paid per check (see their pricing) |
 | `SMARTLEAD_API_KEY` | optional push to a campaign, stage 95 | your plan |
+| `RAPIDAPI_KEY` | optional LinkedIn post search, stage 15, through a third-party scraper on [RapidAPI](https://rapidapi.com) | 1 call per 10 posts, your plan |
 | `OUTFLO_API_KEY` | optional LinkedIn push, stage 96 | your plan |
 
 You only need keys for the stages you run: stages 10–45 (the "is this floor worth it?" question)
@@ -132,6 +143,27 @@ the event's terms, and use what you get to contact people about the event.
 
 ---
 
+## Who's going, from LinkedIn (optional)
+
+Add an `attendance:` section to the config with the names people use for the event, and stage 15 searches
+LinkedIn posts for them. It keeps recent posts where someone says they'll be there, then places each person:
+
+| Who | What happens |
+|---|---|
+| Works at an exhibitor (their headline says so, or the company tagged them) | joins that exhibitor's people, ahead of others with the same persona |
+| Works somewhere that isn't exhibiting | the company is judged against your ICP like any exhibitor. Only the person going is contacted, with their own wording |
+| Press or organiser, or no clear company | listed in `exports/<slug>_attendance.csv` for you to read, never contacted |
+
+Most people post in the last two weeks before a show, so run it again then with
+`python3 run.py stage s15_attendance --spend --force`, followed by `python3 run.py all --spend`. Only new
+people are worked; anyone already picked is kept.
+
+**Before you turn it on:** this relies on a third-party scraper. Those break when LinkedIn changes, and
+collecting posts this way may be against LinkedIn's terms, so it's off unless you configure it. You can
+also collect posts yourself and use `source: csv`.
+
+---
+
 ## Run it on your event
 
 1. **Point `source:` at the list** and fill in `event:` (name and industry, in words).
@@ -164,6 +196,14 @@ the event's terms, and use what you get to contact people about the event.
    python3 run.py linkedin                              # dry run: who, their messages, who was left out and why
    python3 run.py linkedin --campaign <uuid> --confirm  # adds them; nothing sends until you launch it in Outflo
    ```
+7. **The docket:** read the answers back, then build the page you take to the show. Repeat both each morning.
+   ```bash
+   python3 run.py replies    # from the SmartLead and Outflo campaigns you pushed to (read-only)
+   python3 run.py docket     # writes exports/<slug>_docket.html: send it to your phone
+   ```
+   It's one file with no server: replies and next steps, booths in number order, people seen going, side
+   events, search, and Talked / Booked / Follow up buttons that save in that browser only. Skip `replies`
+   before any outreach and it's a plain target list. It contains names and messages, so don't publish it.
 
 ---
 
@@ -172,6 +212,7 @@ the event's terms, and use what you get to contact people about the event.
 | Stage | What it does | Cost |
 |---|---|---|
 | **10 exhibitors** | Loads the list, strips sponsor labels, drops show-infrastructure booths (registration, lounges, stages), merges duplicates (booths and staff combined), attaches booth staff, warns if the list looks partial. | free |
+| **15 attendance** | Optional. Finds LinkedIn posts from people going, and adds them to their exhibitor, or adds their company if it isn't exhibiting. | 1 RapidAPI call per 10 posts |
 | **20 resolve** | Finds each exhibitor's website: from the list or a company email if present, otherwise Serper. Candidates are scored on name/domain match (exact, prefix, acronym), position and homepage-ness; directories, social sites and event platforms never win. Each result gets a confidence (high/medium/low/none). | ≤2 searches per exhibitor without a site |
 | **30 research** | Reads the homepage plus up to 5 subpages picked by link text (products, find-a-rep, distributors, careers, shop), and records which phrases from each `research.signals` family appear. | free |
 | **40 fit** | An LLM judges each exhibitor against your `icp:` from that evidence: what they sell, to whom, category, relevant to the event or not, **fit** (high/medium/low), hard exclusion, one-line reason, evidence, confidence. | 1 LLM call each |
@@ -179,8 +220,10 @@ the event's terms, and use what you get to contact people about the event.
 | **50 people** | For exhibitors at `icp.min_fit` or better: booth staff, then the company roster from your contact database (no title filter), classified by your persona rules, booth staff first, capped per company. | depends on the database |
 | **60 contacts** | Suppression → email (portal, or your database) → free quality gate → MX → verifiers. Ends in `send` or a `hold_<reason>`. | depends on the database + 1 check per verifier |
 | **90 export** | Three CSVs: exhibitors (best fit first), contacts (every decision), sequencer (sendable only). | free |
-| **95 push** | Sendable contacts not pushed before → a SmartLead campaign. Dry run unless `--confirm`; never starts the campaign. | your plan |
+| **95 push** | Sendable contacts not pushed before → a SmartLead campaign. Dry run unless `--confirm`; never starts the campaign. People who aren't exhibiting go separately, with `--attendees`. | your plan |
 | **96 linkedin** | People with a LinkedIn profile but no usable email → an Outflo campaign. Leaves out anyone suppressed or possibly at the wrong company. Dry run unless `--confirm`; never launches the campaign. | your plan |
+| **97 replies** | Reads who answered from SmartLead and Outflo, or from a CSV. | free |
+| **98 docket** | One HTML page for the floor: replies first, then booths. | free |
 
 Each stage is one file in [stages/](stages/), documented at the top, and writes one JSON file in
 `data/<slug>/` keyed by exhibitor. Re-running a stage only does what's missing; `--force` redoes it.
@@ -211,7 +254,9 @@ portal skip that check, since they came from the exhibitor.
 |---|---|
 | `exports/<slug>_exhibitors.csv` | `company, booth, website, url_confidence, what_they_sell, who_they_sell_to, category, relevant_to_event, fit, exclusion, fit_reason, evidence, confidence, people, sendable, city, state, country, source` |
 | `exports/<slug>_contacts.csv` | `company, booth, fit, persona, name, first_name, last_name, title, from_booth, linkedin_url, email, email_source, status, hold_reason, verification, esp` |
-| `exports/<slug>_sequencer.csv` | `email, first_name, last_name, company_name, website, title, linkedin_url, booth, persona, what_they_sell, fit_reason, event` (sendable only; the last five work as merge variables) |
+| `exports/<slug>_sequencer.csv` | `email, first_name, last_name, company_name, website, title, linkedin_url, booth, persona, what_they_sell, fit_reason, event, exhibiting, seen_going` (sendable only; from `booth` on they work as merge variables). Filter on `exhibiting` before writing "saw you're exhibiting" |
+| `exports/<slug>_attendance.csv` | everyone stage 15 saw going, their role, and the post |
+| `exports/<slug>_docket.html` | the page for the floor |
 | `data/<slug>/*.json` | one file per stage: the raw results, re-used on every run; `spend.json` is the spend ledger |
 
 ## Config
@@ -228,7 +273,8 @@ One YAML file per event, `config/event.yaml` by default. Full reference in
 
 Stages never call a vendor directly; they import from
 [etp/providers/__init__.py](etp/providers/__init__.py), which lists the interface (`search`,
-`fetch`, `llm_json`, `mx_hosts`, `verify`, `add_leads`, `linkedin_add_leads`). To use Bing for
+`fetch`, `llm_json`, `mx_hosts`, `verify`, `add_leads`, `linkedin_add_leads`,
+`search_posts`, `email_replies`, `linkedin_replies`). To use Bing for
 search, another verifier or another sequencer, write a function with the same inputs and return
 shape and point the interface at it. Contact databases are a config choice; to add one, write a
 module like [etp/providers/apollo.py](etp/providers/apollo.py) and list it in
@@ -282,13 +328,15 @@ etp/
   fit.py                     the fit judge's prompt, built from your config
   people.py                  persona rules for picking people
   gate.py                    the free quality gate
+  attendance.py              which LinkedIn posts count, and who's in them
+  docket.py                  builds the docket's data (templates/docket.html is its layout)
   runner.py                  spend gate, spend ledger, resumable thread pool
-  providers/                 interface (__init__), serper, web, llm, verify, smartlead, outflo, demo;
+  providers/                 interface (__init__), serper, web, llm, verify, smartlead, outflo, linkedin_posts, demo;
                              databases (the choice): prospeo, apollo, hunter, pdl, people_csv
   extractors/                csv_list, expocad, mapyourshow (+ browser snippet), detect
-stages/                      s10_exhibitors … s96_outflo_push, one file per stage
+stages/                      s10_exhibitors … s98_docket, one file per stage
 config/examples/             two worked event configs
-examples/demo/               the invented exhibitor list + booth-staff export the demo uses
+examples/demo/               the invented exhibitor list, booth staff and LinkedIn posts the demo uses
 docs/CONFIG.md               every config field explained
 docs/LINKEDIN.md             Outflo campaign setup
 tests/                       unit tests + demo end-to-end (python3 -m unittest discover tests)
