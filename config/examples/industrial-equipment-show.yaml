@@ -9,6 +9,10 @@ event:
   industry: industrial equipment, plant maintenance and fluid handling   # used in searches and the fit judge
   noun: show                     # "show" or "conference": use the word the industry uses
 
+  start: 2027-04-13              # optional: shown on the docket, and the year tells old posts from new ones
+  end: 2027-04-15
+  venue: Lakeside Convention Center (example)
+
 # ---- Stage 10: where the exhibitor list comes from ----------------------------------------
 source:
   type: csv                      # csv | expocad | mapyourshow
@@ -17,6 +21,14 @@ source:
   expected_count: 20             # what the event advertises; warns if your list is much shorter
   # type: expocad
   # url: https://<organiser>.expocad.com/Events/<event code>/index.html
+
+# ---- Stage 15 (optional): people saying on LinkedIn that they're going ---------------------
+attendance:
+  source: rapidapi               # rapidapi | csv (posts you collected yourself: add `file:`)
+  keywords: [Midwest Industrial Equipment Expo, MIEE 2027]   # what people call it, hashtags included
+  days: 30                       # ignore posts older than this
+  max_pages: 10                  # per keyword, 10 posts a page, 1 call each
+  press: [Plant Floor Weekly]    # trade press and organisers to leave out, besides the obvious ones
 
 # ---- Stage 40: who you sell to (the fit judge reads this) ----------------------------------
 icp:
@@ -82,3 +94,21 @@ linkedin:
   followup: >
     Thanks for connecting, {first_name}. Will you be at booth {booth} yourself? Happy to stop by and
     compare notes on how your reps sell.
+  # For people going whose company isn't exhibiting. Without it they're left out of the LinkedIn push.
+  note_attending: "Hi {first_name}, saw you're going to {event}. We work with outside sales teams and I'd like to connect before the show."
+  followup_attending: "Thanks for connecting, {first_name}. Are you free for a coffee on the floor during the show?"
+
+# ---- Stage 98 (optional): extras for the docket ---------------------------------------------
+docket:
+  zones:                         # tabs. Without this, booths are grouped by thousand
+    - {name: Hall A, from: 1000, to: 1799}
+    - {name: Hall B, from: 1800, to: 2399}
+  plan:                          # goes above the next steps from replies
+    - Pick up badges before the doors open on Tuesday.
+  notes:                         # by company or person. A person's note replaces their suggested next step
+    Redwater Valve Company: Ask about the new Gulf Coast territory.
+  events:
+    - {day: 2027-04-13, start: "17:30", end: "19:00", title: Opening night reception, host: Expo organisers,
+       where: Level 2 terrace, access: Open to all badges, why: Most exhibitors send their sales leads.}
+    - {day: 2027-04-14, start: "18:00", title: Conveyor demo and drinks, host: Ironbridge Conveyor, booth: "1204",
+       where: At the booth, access: RSVP at the booth}

@@ -12,6 +12,9 @@ these names at it. `demo.py` implements the whole interface offline, used when D
   mx_hosts(domain)                    -> [host]                                        (DNS)
   verify(email, verifier)             -> {status, pass}                                (Kitt / MillionVerifier)
   add_leads(campaign_id, leads)       -> int                                           (SmartLead)
+  email_replies(campaign_id, emails)  -> {email: {status, text, at}}                   (SmartLead)
+  linkedin_replies(id, profile slugs) -> {slug: {status, text, at}}                    (Outflo)
+  search_posts(keyword, page)         -> ([post], total)                               (LinkedIn posts, RapidAPI)
   linkedin_add_leads(id, leads, done) -> {added, skipped, failed}                      (Outflo)
 """
 from __future__ import annotations
@@ -26,10 +29,13 @@ classify_esp = _verify.classify_esp
 VERIFIER_KEYS = _verify.KEYS
 
 if demo_mode():
-    from .demo import add_leads, fetch, llm_json, mx_hosts, search, verify  # noqa: F401
+    from .demo import (add_leads, email_replies, fetch, linkedin_replies, llm_json, mx_hosts, search,  # noqa: F401
+                       search_posts, verify)
 else:
+    from .linkedin_posts import search as search_posts  # noqa: F401
     from .llm import llm_json  # noqa: F401
+    from .outflo import replies as linkedin_replies  # noqa: F401
     from .serper import search  # noqa: F401
-    from .smartlead import add_leads  # noqa: F401
+    from .smartlead import add_leads, replies as email_replies  # noqa: F401
     from .verify import mx_hosts, verify  # noqa: F401
     from .web import fetch  # noqa: F401

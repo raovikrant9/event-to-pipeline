@@ -1,7 +1,10 @@
 """Tests for the pieces that must never silently change. Run: python -m unittest discover tests"""
 from __future__ import annotations
 
+import copy
+import datetime as dt
 import importlib
+import json
 import os
 import subprocess
 import sys
@@ -15,15 +18,16 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from etp import config, gate, people  # noqa: E402
+from etp import attendance, config, docket, gate, people  # noqa: E402
 from etp.common import company_key, root_domain  # noqa: E402
 from etp.extractors import csv_list, expocad, mapyourshow  # noqa: E402
 from etp.extractors.detect import advertised_count, candidate_links  # noqa: E402
 from etp.fit import meets  # noqa: E402
-from etp.providers import apollo, databases, hunter, outflo, pdl, people_csv  # noqa: E402
+from etp.providers import (apollo, databases, hunter, linkedin_posts, outflo, pdl, people_csv,  # noqa: E402
+                           smartlead)
 from stages.s10_exhibitors import INFRA, clean_name  # noqa: E402
 from stages.s20_resolve import score  # noqa: E402
-from stages import s60_contacts as s60, s96_outflo_push as s96  # noqa: E402
+from stages import s60_contacts as s60, s96_outflo_push as s96, s98_docket as s98  # noqa: E402
 
 
 class Names(unittest.TestCase):
@@ -288,13 +292,139 @@ class LinkedIn(unittest.TestCase):
         self.assertEqual([(p["name"], p["provider_id"]) for p in got], [("Pat Doe", "1")])
 
 
+class Attendance(unittest.TestCase):
+    CFG = {"event": {"name": "Acme Expo 2027", "industry": "pumps"},
+           "attendance": {"source": "rapidapi", "keywords": ["Acme Expo 2027"], "days": 30, "press": ["Pump Weekly"]}}
+    EX = {"redwatervalve": {"company": "Redwater Valve", "booth": "W1715", "staff": []},
+          "summitpumps": {"company": "Summit Pumps", "booth": "1422", "staff": []}}
+    TODAY = dt.date(2027, 4, 1)
+
+    def _post(self, text, headline="VP of Sales at Redwater Valve | Houston", kind="user", mentions=(), date="2027-03-25"):
+        return {"url": "https://linkedin.test/p", "date": date, "text": text, "mentions": list(mentions),
+                "author": {"name": "Pat Doe", "type": kind, "headline": headline, "linkedin_url": "https://linkedin.test/in/pat"}}
+
+    def test_which_posts_count(self):
+        for text, date, want in (
+                ("I'll be at Acme Expo next week", "2027-03-25", None), ("Find us at #AcmeExpo, booth 12", "2027-03-25", None),
+                ("I\u2019ll be at Acme Expo", "2027-03-25", None),
+                ("I'll be at Acme Expo 2027", "2027-01-02", "too_old"), ("I'll be at Other Show", "2027-03-25", "not_this_event"),
+                ("See you at Acme Expo 2026", "2027-03-25", "past_event"),
+                ("Acme Expo 2026 was fun. See you at Acme Expo 2027", "2027-03-25", None),
+                ("What a week at Acme Expo", "2027-03-25", "past_event"),
+                ("Acme Expo published its list", "2027-03-25", "no_attendance_language")):
+            with self.subTest(text=text):
+                self.assertEqual(attendance.keep(self._post(text, date=date), self.CFG, self.TODAY), want)
+
+    def _roles(self, **kw):
+        return [(r["name"], r["role"], r["exhibitor"]) for r in
+                attendance.people([self._post("I'll be at Acme Expo", **kw)], self.CFG, self.EX)]
+
+    def test_who_they_are(self):
+        self.assertEqual(self._roles(), [("Pat Doe", "exhibitor", "redwatervalve")])
+        self.assertEqual(self._roles(headline="Buyer @ Hale Foods"), [("Pat Doe", "attendee", None)])
+        self.assertEqual(self._roles(headline="Editor at Pump Weekly"), [("Pat Doe", "press_or_organiser", None)])
+        self.assertEqual(self._roles(headline="Dad of three"), [("Pat Doe", "unplaced", None)])
+        self.assertEqual(self._roles(headline="Summit Pumps | Sales"), [("Pat Doe", "exhibitor", "summitpumps")])
+
+    def test_tags(self):
+        sam = {"name": "Sam Roe", "linkedin_url": "https://linkedin.test/in/sam"}
+        self.assertIn(("Sam Roe", "unplaced", None), self._roles(mentions=[sam]))  # a person tags anyone
+        got = attendance.people([{**self._post("Meet us at Acme Expo", kind="company", mentions=[sam]),
+                                  "author": {"name": "Summit Pumps", "type": "company", "headline": "", "linkedin_url": ""}}],
+                                self.CFG, self.EX)
+        self.assertEqual([(r["name"], r["exhibitor"], r["sure"]) for r in got], [("Sam Roe", "summitpumps", False)])
+
+    def test_booth_without_hall_letter(self):
+        self.assertEqual(attendance.booth_owner("at booth #1715", self.EX), ("1715", "redwatervalve"))
+        self.assertEqual(attendance.booth_owner("no number", self.EX), ("", None))
+
+    def test_attach_is_repeatable(self):
+        people_ = attendance.people([self._post("I'll be at Acme Expo", headline="Buyer at Hale Foods")], self.CFG, self.EX)
+        ex = copy.deepcopy(self.EX)
+        for _ in range(2):
+            attendance.attach(ex, {"people": people_})
+        self.assertTrue(ex["halefoods"]["attending_only"])
+        self.assertEqual(len(ex["halefoods"]["staff"]), 1)
+
+    def test_rapidapi_shape(self):
+        p = linkedin_posts.normalise({"url": "u", "postedDate": "2027-03-25 10:00:00", "text": "a", "resharedPost": {"text": "b"},
+                                      "author": {"fullName": "Pat Doe", "type": "user", "headline": "h", "url": "x"},
+                                      "mentions": [{"firstName": "Sam", "lastName": "Roe", "publicIdentifier": "sam"}]})
+        self.assertEqual((p["date"], p["text"], p["mentions"][0]["linkedin_url"]),
+                         ("2027-03-25", "a\nb", "https://www.linkedin.com/in/sam"))
+
+    def test_attendees_never_get_exhibitor_wording(self):
+        c = {**LinkedIn.C, "exhibiting": "no"}
+        got = lambda li: s96.choose([c], {}, set(), {"event": {"name": "Expo"}, "linkedin": li})[0]  # noqa: E731
+        self.assertEqual(got({"note": "saw you're exhibiting"}), [])
+        self.assertEqual(got({"note": "saw you're exhibiting", "note_attending": "saw you're going"})[0]["note"], "saw you're going")
+
+
+class Replies(unittest.TestCase):
+    def test_smartlead_status(self):
+        for rows_, want in (([{}], "sent"), ([{"reply_time": "2027-01-01"}], "replied"),
+                            ([{"reply_time": "x", "lead_category": "Out Of Office"}], "sent"),
+                            ([{"lead_category": "Interested"}], "positive"), ([{"is_bounced": True}], "bounced"),
+                            ([{"reply_time": "x", "is_unsubscribed": True}], "unsubscribed")):
+            self.assertEqual(smartlead.status(rows_), want)
+
+    def test_outflo_follows_pages_and_finds_their_message(self):
+        lead = lambda n, **kw: {"linkedinUrl": f"https://linkedin.com/in/{n}", "firstName": n, "lastName": "Doe", **kw}  # noqa: E731
+        answers = {
+            ("outflo_get_campaign_leads", None): {"items": [lead("pat", **{"Reply Status": "Replied"})], "nextCursor": "2"},
+            ("outflo_get_campaign_leads", "2"): {"items": [lead("sam", **{"Connection Status": "Connected"})], "nextCursor": None},
+            ("outflo_list_conversations", None): {"data": {"conversations": [
+                {"id": "c", "attendee": {"urn": "them", "firstName": "Pat", "lastName": "Doe"},
+                 "lastMessage": {"text": "ours", "senderUrn": "us"}}]}},
+            ("outflo_get_conversation_messages", None): {"data": {"messages": [
+                {"text": "yes please", "senderUrn": "them", "sentAt": "2027-04-01T09:00"}, {"text": "ours", "senderUrn": "us"}]}}}
+        c = mock.Mock()
+        c.tool.side_effect = lambda name, args: (False, json.dumps(answers[(name, args.get("cursor"))]))
+        with mock.patch.object(outflo, "_Client", return_value=c):
+            got = outflo.replies("cid", ["pat", "sam"])
+        self.assertEqual(got["pat"], {"status": "replied", "text": "yes please", "at": "2027-04-01"})
+        self.assertEqual(got["sam"]["status"], "accepted")
+
+
+class Docket(unittest.TestCase):
+    CFG = {"slug": "x", "event": {"name": "Expo"}, "icp": {"min_fit": "medium"}}
+
+    def _build(self, replies=None, docket_cfg=None, li="https://linkedin.com/in/pat"):
+        ex = {"acme": {"company": "Acme", "booth": "W1204 W1205", "staff": []}, "low": {"company": "Low", "booth": "1", "staff": []}}
+        fit = {"acme": {"fit": "high", "exclusion": "none"}, "low": {"fit": "low"}}
+        contacts = [{"key": k, "id": k, "name": "Pat Doe", "title": "VP", "linkedin_url": li} for k in ex]
+        return docket.build({**self.CFG, "docket": docket_cfg or {}}, ex, fit, contacts, {"people": replies or {}}, "2027-04-01")
+
+    def test_low_fit_only_shows_if_they_answered(self):
+        self.assertEqual([c["co"] for c in self._build()["cards"]], ["Acme"])
+        self.assertEqual(len(self._build({"low": {"email": {"status": "replied"}}})["cards"]), 2)
+
+    def test_next_steps(self):
+        d = self._build({"acme": {"email": {"status": "sent"}, "linkedin": {"status": "positive", "text": "hi"}}})
+        self.assertEqual(d["cards"][0]["replies"][0]["next"], "Answer Pat and agree a time, then go to booth W1204.")
+        self.assertEqual(len(d["plan"]), 1)
+        d = self._build({"acme": {"email": {"status": "unsubscribed"}}})
+        self.assertEqual((d["cards"][0]["replies"][0]["next"], d["plan"]), ("Don't follow up with Pat.", []))
+
+    def test_zones(self):
+        self.assertEqual(docket.zone("W1204", []), "W 1000s")
+        self.assertEqual(docket.zone("512", []), "1–999")
+        self.assertEqual(docket.zone("1204", [{"name": "Hall A", "from": 1000, "to": 1999}]), "Hall A")
+        self.assertEqual(docket.zone("W1204", [{"name": "West", "prefix": "w"}]), "West")
+
+    def test_other_peoples_text_cannot_run(self):
+        d = self._build({"acme": {"email": {"status": "replied", "text": "</script><script>alert(1)</script>"}}}, li="javascript:alert(1)")
+        self.assertEqual(d["cards"][0]["team"][0]["li"], "")
+        self.assertEqual(s98.render(d).count("</script>"), 1)
+
+
 class DemoEndToEnd(unittest.TestCase):
     def test_demo(self):
         out = subprocess.run([sys.executable, str(ROOT / "run.py"), "demo"], capture_output=True, text=True,
                              cwd=ROOT, env={**os.environ, "DEMO_MODE": "1"}, timeout=180)
         self.assertEqual(out.returncode, 0, out.stderr)
         for s in ("show-infrastructure booths dropped", "45 done: 1 corrected", "hold_gate 1", "hold_suppressed",
-                  "DEMO DONE"):
+                  "attendee 1, exhibitor 2", "98 docket", "DEMO DONE"):
             self.assertIn(s, out.stdout)
 
 

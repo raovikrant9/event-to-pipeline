@@ -11,7 +11,8 @@ and anyone who may work at the wrong company (a low-confidence website match, un
 listed them as booth staff) or was held by the quality gate. Those are counted for you to review.
 
 The messages come from `linkedin:` in the config (docs/CONFIG.md). A message with an empty field or
-over the length limit holds that person back instead of sending something broken.
+over the length limit holds that person back instead of sending something broken. People from companies
+that aren't exhibiting only get `note_attending` / `followup_attending`, never the exhibitor wording.
 
 Pushed people are tracked in data/<slug>/pushed_linkedin.json. It never launches the campaign.
 Setup in Outflo: docs/LINKEDIN.md.
@@ -55,15 +56,20 @@ def choose(contacts: list[dict], resolved: dict, blocked: set, cfg: dict) -> tup
             continue
         elif "/in/" not in url:
             skip("no LinkedIn profile")
-        elif (resolved.get(c["key"]) or {}).get("confidence") == "low" and not c.get("from_booth"):
+        elif (resolved.get(c["key"]) or {}).get("confidence") == "low" and not (
+                c.get("from_booth") or (c.get("attending") or {}).get("sure")):  # their own words name the company
             skip("review: low-confidence website match")
         elif url.lower() in seen:
             skip("duplicate")
         else:
             fields = {**{k: c.get(k) for k in ("first_name", "company", "title", "booth", "what_they_sell")},
                       "event": cfg["event"]["name"]}
-            note = render(li["note"], fields)
-            followup = render(li["followup"], fields) if li.get("followup") else ""
+            kind = "_attending" if c.get("exhibiting") == "no" else ""
+            if not li.get("note" + kind):
+                skip("not exhibiting, and no `linkedin.note_attending` set")
+                continue
+            note = render(li["note" + kind], fields)
+            followup = render(li["followup" + kind], fields) if li.get("followup" + kind) else ""
             if note is None or followup is None:
                 skip("a message field is empty")
             elif len(note) > int(li.get("note_limit") or 200):
