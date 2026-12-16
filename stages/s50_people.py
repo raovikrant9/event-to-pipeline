@@ -3,7 +3,8 @@
 For every exhibitor with fit at or above `icp.min_fit` and no hard exclusion:
 
 1. Booth staff listed for the event (from a MapYourShow export) are candidates first.
-2. The company roster is pulled from Prospeo (`people.max_pages` pages of 25, default 1).
+2. The company roster is pulled from the contact database you chose (`enrichment.database`),
+   `people.max_pages` pages of 25 (default 1).
    No title filter on purpose: provider title filters are literal and miss most of a sales
    org, so the persona rules in the config classify every title instead (etp/people.py).
 3. The best people per persona, booth staff first, up to `people.per_company_cap`.
@@ -11,16 +12,17 @@ For every exhibitor with fit at or above `icp.min_fit` and no hard exclusion:
 Companies whose roster is smaller than `people.small_company_max` count as small, which
 switches on personas marked `only_small` (e.g. Owner / President, who is the sales lead there).
 
-Cost: 1 Prospeo credit per roster page (cached 30 days). Stops unless --spend.
+Cost depends on the database (etp/providers/databases.py). Rosters are cached for 30 days.
+Stops unless --spend.
 """
 from __future__ import annotations
 
 import hashlib
 
-from etp.common import load, say
+from etp.common import load, need, say
 from etp.fit import meets
 from etp.people import select
-from etp.providers import roster
+from etp.providers import databases
 from etp.runner import record_spend, run_pool, spend_ok
 
 
@@ -36,7 +38,7 @@ def run(ctx, opts) -> None:
     pc = cfg["people"]
     min_fit = (cfg["icp"].get("min_fit") or "medium")
     max_pages = int(pc.get("max_pages") or 1)
-    todo = [e for k, e in ex.items() if k not in done and (res.get(k) or {}).get("domain")
+    todo = [e for k, e in ex.items() if (k not in done or done[k].get("error")) and (res.get(k) or {}).get("domain")
             and meets((fit.get(k) or {}).get("fit"), min_fit) and (fit.get(k) or {}).get("exclusion", "none") == "none"]
     if opts.get("limit"):
         todo = todo[: opts["limit"]]
@@ -44,34 +46,41 @@ def run(ctx, opts) -> None:
     if not todo:
         say("50 done. Next: stage 60 (emails).")
         return
-    if not spend_ok(opts, f"up to {len(todo) * max_pages} Prospeo credits", "s50_people"):
+    db, db_name = databases.get(cfg), databases.name_of(cfg)
+    cost = f"up to {len(todo) * max_pages * db.ROSTER_COST} {db.LABEL} credits" if db.ROSTER_COST else "no credits"
+    if not spend_ok(opts, f"{cost} ({db.LABEL}: {db.COST_NOTE})", "s50_people"):
         return
+    if db.KEY:
+        need(db.KEY)
 
     def staff_up(e):
         dom = res[e["key"]]["domain"]
         people, pages, used = [], 1, 0
         page = 1
         while page <= min(pages, max_pages):
-            rows, pages = roster(dom, page)
-            used += 1 if rows else 0
+            rows, pages, credits = db.roster(dom, page)
+            used += credits
             people += rows
             page += 1
         small = len(people) < int(pc.get("small_company_max") or 0)
         cands = [{**s, "company": e["company"]} for s in e.get("staff") or []] + \
-                [{**p, "company": e["company"], "from_booth": False} for p in people]
+                [{**p, "company": e["company"], "from_booth": False, "database": db_name} for p in people]
         picked = select(cands, pc, small)
         for p in picked:
             p["id"] = pid(e["key"], p.get("name"))
         return {"people": picked, "roster_size": len(people), "credits": used}
 
-    done = run_pool(todo, staff_up, done, slug, "people", workers=3)  # Prospeo throttles above ~3
-    record_spend(slug, "s50_people", "prospeo", sum((done.get(e["key"]) or {}).get("credits", 0) for e in todo))
+    done = run_pool(todo, staff_up, done, slug, "people", workers=3)  # databases throttle above ~3
+    record_spend(slug, "s50_people", db_name, sum((done.get(e["key"]) or {}).get("credits", 0) for e in todo))
     personas: dict = {}
     none = 0
     for e in todo:
         ps = (done.get(e["key"]) or {}).get("people") or []
-        none += 0 if ps else 1
+        none += 0 if ps or (done.get(e["key"]) or {}).get("error") else 1
         for p in ps:
             personas[p["persona"]] = personas.get(p["persona"], 0) + 1
+    failed = [done[e["key"]]["error"] for e in todo if (done.get(e["key"]) or {}).get("error")]
+    if failed:
+        say(f"   ! {len(failed)} lookups failed and will be retried on the next run. First: {failed[0]}")
     say(f"50 done: {sum(personas.values())} people | " + ", ".join(f"{k} {v}" for k, v in personas.items())
         + (f" | {none} exhibitors with nobody matching" if none else "") + ". Next: stage 60.")

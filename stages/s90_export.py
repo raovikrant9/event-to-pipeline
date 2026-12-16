@@ -37,7 +37,8 @@ def rows(ctx) -> tuple[list[dict], list[dict]]:
         for p in people:
             c = ct.get(p["id"]) or {}
             send += c.get("status") == "send"
-            cts.append({**p, "company": e["company"], "booth": e["booth"], "fit": f.get("fit", ""),
+            cts.append({**p, **{n: c[n] for n in ("name", "first_name", "last_name") if c.get(n)},
+                        "key": k, "company": e["company"], "booth": e["booth"], "fit": f.get("fit", ""),
                         "linkedin_url": c.get("linkedin_url") or p.get("linkedin_url") or "",
                         "email": c.get("email") or "", "email_source": c.get("email_source") or "",
                         "status": c.get("status") or "not checked", "hold_reason": c.get("hold_reason") or "",

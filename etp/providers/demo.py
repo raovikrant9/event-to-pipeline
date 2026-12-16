@@ -133,9 +133,13 @@ TITLES = ["VP of Sales", "Director of Sales", "National Sales Manager", "Regiona
           "Area Sales Manager", "Director of Marketing", "HR Generalist", "Applications Engineer"]
 
 
+LABEL, KEY, PAGE_SIZE, ROSTER_COST = "demo database", None, 25, 1
+COST_NOTE = "invented people, nothing spent"
+
+
 def roster(domain: str, page: int = 1):
     if page > 1:
-        return [], 1
+        return [], 1, 0
     people = []
     for k in range(6 + _h("size", domain) % 10):
         m = _h("p", domain, k)
@@ -144,7 +148,7 @@ def roster(domain: str, page: int = 1):
                        "first_name": first, "last_name": last, "name": f"{first} {last}",
                        "title": TITLES[(m // 400) % len(TITLES)],
                        "linkedin_url": f"https://linkedin.test/in/{first.lower()}-{last.lower()}-{m % 10**4}"})
-    return people, 1
+    return people, 1, 1
 
 
 def reveal_by_id(provider_id: str) -> dict:

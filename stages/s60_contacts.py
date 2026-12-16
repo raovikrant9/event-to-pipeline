@@ -5,9 +5,9 @@ can still pass:
 
 1. **Suppression** (free): domain or email in `contacts.suppress` / `contacts.suppress_file`
    -> `hold_suppressed`. Put customers, open deals, competitors and opt-outs there.
-2. **Email**: the one the exhibitor listed on the portal if any (free); else Prospeo by
-   person id (roster people) or by name + website (booth staff). 1 credit, only when found.
-   None -> `hold_no_email`.
+2. **Email**: the one the exhibitor listed on the portal, or that came with the roster, if any
+   (free); else your contact database, by person id (roster people) or by name + website (booth
+   staff). None -> `hold_no_email`. A LinkedIn URL found on the way is kept either way.
 3. **Quality gate** (free, etp/gate.py): low-confidence website match, role mailbox (info@...),
    person name = company name -> `hold_gate` with the reason.
 4. **MX** (free): no mail server -> `hold_no_mx`; the inbox provider is saved as `esp`.
@@ -23,7 +23,7 @@ from pathlib import Path
 
 from etp.common import ROOT, load, need, root_domain, say
 from etp.gate import problem
-from etp.providers import VERIFIER_KEYS, classify_esp, mx_hosts, reveal_by_id, reveal_by_name, verify
+from etp.providers import VERIFIER_KEYS, classify_esp, databases, mx_hosts, verify
 from etp.runner import record_spend, run_pool, spend_ok
 
 
@@ -43,26 +43,38 @@ def suppression(cfg: dict) -> set:
     return out
 
 
-def check(person: dict, domain: str, url_conf: str, blocked: set, verifiers: list[str]) -> dict:
+def reveal(person: dict, domain: str, db, db_name: str) -> dict:
+    # A person id only means something to the database it came from.
+    if person.get("provider_id") and person.get("database") == db_name:
+        return db.reveal_by_id(person["provider_id"])
+    if "*" in (person.get("last_name") or ""):  # masked by another database: no name to search with
+        return {"email": None}
+    return db.reveal_by_name(person.get("first_name") or "", person.get("last_name") or "", domain)
+
+
+def check(person: dict, domain: str, url_conf: str, blocked: set, verifiers: list[str], db, db_name: str) -> dict:
     out = {"spend": {}}
     if domain in blocked:
         return {**out, "status": "hold_suppressed"}
-    email, source = (person.get("email") or "").lower() or None, "portal"
+    email, source = (person.get("email") or "").lower() or None, person.get("email_source") or "portal"
     if not email:
-        source = "prospeo"
-        rv = reveal_by_id(person["provider_id"]) if person.get("provider_id") else \
-            reveal_by_name(person.get("first_name") or "", person.get("last_name") or "", domain)
+        source = db_name
+        rv = reveal(person, domain, db, db_name)
         email = rv.get("email")
-        if email:
-            out["spend"]["prospeo"] = 1
-            if rv.get("linkedin_url") and not person.get("linkedin_url"):
-                out["linkedin_url"] = rv["linkedin_url"]
+        credits = rv.get("credits", 1 if email else 0)
+        if credits:
+            out["spend"][db_name] = credits
+        if rv.get("linkedin_url") and not person.get("linkedin_url"):
+            out["linkedin_url"] = rv["linkedin_url"]
+        if "*" in (person.get("last_name") or "") and rv.get("last_name"):  # masked until now
+            out.update(first_name=rv.get("first_name") or person["first_name"], last_name=rv["last_name"])
+            out["name"] = f"{out['first_name']} {out['last_name']}"
     out.update(email=email, email_source=source if email else None)
     if not email:
         return {**out, "status": "hold_no_email"}
     if email in blocked or root_domain(email) in blocked:
         return {**out, "status": "hold_suppressed"}
-    why = problem({**person, "email": email, "email_source": source}, url_conf)
+    why = problem({**person, **out, "email": email, "email_source": source}, url_conf)
     if why:
         return {**out, "status": "hold_gate", "hold_reason": why}
     mx = mx_hosts(email.split("@")[-1])
@@ -87,21 +99,22 @@ def run(ctx, opts) -> None:
         done = {}
     verifiers = (cfg.get("contacts") or {}).get("verifiers") or ["kitt"]
     todo = [{"key": p["id"], "ex": k, "p": p} for k, v in ppl.items() for p in v.get("people") or []
-            if p["id"] not in done]
+            if p["id"] not in done or done[p["id"]].get("error")]
     if opts.get("limit"):
         todo = todo[: opts["limit"]]
     need_reveal = sum(1 for t in todo if not t["p"].get("email"))
-    say(f"60 contacts: {len(todo)} people ({len(todo) - need_reveal} with an email from the portal)")
+    say(f"60 contacts: {len(todo)} people ({len(todo) - need_reveal} with an email already)")
     if not todo:
         say("60 done. Next: python run.py export")
         return
-    if not spend_ok(opts, f"up to {need_reveal} Prospeo credits (only when an email is found) + up to "
+    db, db_name = databases.get(cfg), databases.name_of(cfg)
+    if not spend_ok(opts, f"{need_reveal} email lookups in {db.LABEL} ({db.COST_NOTE}) + up to "
                           f"{len(todo)} checks each with {' and '.join(verifiers)}", "s60_contacts"):
         return
-    need("PROSPEO_API_KEY", *[VERIFIER_KEYS[v] for v in verifiers])
+    need(*([db.KEY] if db.KEY and need_reveal else []), *[VERIFIER_KEYS[v] for v in verifiers])
     blocked = suppression(cfg)
     done = run_pool(todo, lambda t: check(t["p"], res[t["ex"]]["domain"], res[t["ex"]].get("confidence"),
-                                          blocked, verifiers), done, slug, "contacts", workers=4)
+                                          blocked, verifiers, db, db_name), done, slug, "contacts", workers=4)
     totals, status = {}, {}
     for t in todo:
         r = done.get(t["key"]) or {}
@@ -111,5 +124,8 @@ def run(ctx, opts) -> None:
         status[s] = status.get(s, 0) + 1
     for prov, n in totals.items():
         record_spend(slug, "s60_contacts", prov, n)
+    failed = [done[t["key"]]["error"] for t in todo if (done.get(t["key"]) or {}).get("error")]
+    if failed:
+        say(f"   ! {len(failed)} people failed and will be retried on the next run. First: {failed[0]}")
     order = ["send", "hold_unverified", "hold_no_email", "hold_no_mx", "hold_gate", "hold_suppressed", "error"]
     say("60 done: " + ", ".join(f"{s} {status[s]}" for s in order if s in status) + ". Next: python run.py export")

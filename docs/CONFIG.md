@@ -75,12 +75,39 @@ Families and phrases are yours (lower-case, plain substring match). Found phrase
 the fit judge as evidence. A family named `hiring_sales` is matched only against careers/jobs
 pages. Leave the section out to use the defaults in `stages/s30_research.py`.
 
+## `enrichment`: your contact database (stages 50 + 60)
+
+```yaml
+enrichment:
+  database: apollo          # prospeo | apollo | hunter | pdl | csv
+  # file: exports/people.csv   # csv only
+```
+
+`python run.py init` asks for it; `python run.py database <name>` changes it. Stages 10-45 run without it.
+
+| `database` | Key in `.env` | Roster (stage 50) | Emails (stage 60) |
+|---|---|---|---|
+| `prospeo` | `PROSPEO_API_KEY` | 1 credit per page of 25 | 1 credit per email found |
+| `apollo` | `APOLLO_API_KEY` | free, but last names are masked until stage 60 | 1 credit per person enriched, even when only a LinkedIn URL comes back |
+| `hunter` | `HUNTER_API_KEY` | emails included. Lists only people Hunter has an address for (10 per company on free plans) | booth staff only, charged when found |
+| `pdl` | `PDL_API_KEY` | 1 credit per **person** (25 per full page), emails included on paid plans | booth staff only, 1 credit per match |
+| `csv` | none | read from `file` | read from `file` |
+
+Costs were taken from each vendor's docs; check them against your plan.
+
+**`csv` is for every other database** (ZoomInfo, Cognism, Clay, Lusha, a CRM). Run stages 10-45 and
+`export`, look up the good-fit companies in your tool, export the people, and point `file` at it. It
+needs a name, a title, and a company website or work email column; LinkedIn URL is optional.
+
+With `hunter` and `csv` the roster is not the whole company, so `small_company_max` can mistake a big
+company for a small one. Set it to 0 if that matters.
+
 ## `people`: who to reach at each exhibitor (stage 50)
 
 ```yaml
 people:
   per_company_cap: 3
-  max_pages: 1              # Prospeo roster pages of 25 per company, 1 credit each
+  max_pages: 1              # roster pages of 25 per company
   small_company_max: 8      # a roster smaller than this = a small company
   exclude: ['\bassistant\b', '\bformer\b', inside sales, marketing]
   personas:
@@ -117,3 +144,16 @@ python -c "import yaml; from etp.people import classify; c = yaml.safe_load(open
 | `verifiers` | list, all must pass: `kitt` (passes on `valid`), `millionverifier` (passes on `ok`). Default `[kitt]`. Put the cheaper one first: the chain stops at the first failure. |
 | `suppress` | domains or emails never to contact: customers, open deals, competitors, opt-outs |
 | `suppress_file` | a CSV with `email`, `domain` or `website` columns, same purpose |
+
+## `linkedin`: messages for people email can't reach (stage 96)
+
+Optional. Setup in Outflo: [LINKEDIN.md](LINKEDIN.md).
+
+| Key | Meaning |
+|---|---|
+| `note` | the connection request text |
+| `followup` | optional: the message after they accept |
+| `note_limit` | longest note allowed (default 200, LinkedIn's limit on free accounts; 300 with Premium) |
+
+Fields you can use: `{first_name}`, `{company}`, `{title}`, `{booth}`, `{what_they_sell}`, `{event}`.
+Anyone missing a field you use, or whose note comes out too long, is left out and counted in the dry run.
