@@ -48,10 +48,15 @@ research:
     software: [saas, free trial, per user, book a demo]
     hiring_sales: [territory sales manager, outside sales representative, sales representative]
 
+# ---- Stages 50 + 60: the contact database you have access to ------------------------------
+# Choose it with `python run.py database`: prospeo | apollo | hunter | pdl | csv (an export from any other)
+enrichment:
+  database:
+
 # ---- Stage 50: who to reach at each exhibitor ---------------------------------------------
 people:
   per_company_cap: 3
-  max_pages: 1                   # roster pages of 25 per company (1 Prospeo credit each)
+  max_pages: 1                   # roster pages of 25 per company (cost depends on the database)
   small_company_max: 8           # roster smaller than this = small company (enables only_small personas)
   exclude: ['\bassistant\b', '\bformer\b', inside sales, marketing, '\bhr\b', controller, customer service]
   personas:                      # checked in order; order = contact priority
@@ -69,3 +74,11 @@ contacts:
   verifiers: [kitt]              # all listed must pass: kitt, millionverifier
   suppress: [bluestemhydraulics.test]   # domains or emails never to contact (customers, competitors...)
   # suppress_file: config/suppress.csv       # or a CSV with email / domain / website columns
+
+# ---- Stage 96 (optional): LinkedIn messages for people email can't reach -------------------
+linkedin:
+  note_limit: 200                # LinkedIn's limit on free accounts; 300 with Premium
+  note: "Hi {first_name}, saw {company} is exhibiting at {event}. We work with outside sales teams and I'd like to connect before the show."
+  followup: >
+    Thanks for connecting, {first_name}. Will you be at booth {booth} yourself? Happy to stop by and
+    compare notes on how your reps sell.

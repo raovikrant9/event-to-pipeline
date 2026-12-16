@@ -20,6 +20,10 @@ import requests
 
 from ..common import ROOT, env, need
 
+LABEL, KEY = "Prospeo", "PROSPEO_API_KEY"
+PAGE_SIZE = 25
+ROSTER_COST = 1
+COST_NOTE = "1 credit per roster page, 1 per email found"
 BASE = "https://api.prospeo.io"
 CACHE = ROOT / "data" / "cache" / "prospeo"
 
@@ -47,8 +51,9 @@ def _post(endpoint: str, body: dict, tries: int = 5) -> dict:
     raise Throttled(f"prospeo {endpoint}: still throttled after {tries} tries")
 
 
-def roster(domain: str, page: int = 1) -> tuple[list[dict], int]:
-    """-> ([{provider_id, first_name, last_name, name, title, linkedin_url}], total_pages)."""
+def roster(domain: str, page: int = 1) -> tuple[list[dict], int, float]:
+    """-> ([{provider_id, first_name, last_name, name, title, linkedin_url}], total_pages, credits used)."""
+    used = 0
     CACHE.mkdir(parents=True, exist_ok=True)
     f = CACHE / (hashlib.md5(f"roster|{domain}|{page}".encode()).hexdigest() + ".json")
     if f.exists() and time.time() - f.stat().st_mtime < 30 * 86400:
@@ -58,13 +63,14 @@ def roster(domain: str, page: int = 1) -> tuple[list[dict], int]:
         if d.get("error"):
             raise RuntimeError(f"prospeo search-person: {d.get('error_code') or d}")
         f.write_text(json.dumps(d))
+        used = 1 if d.get("results") else 0
     people = []
     for r in d.get("results") or []:
         p = r.get("person") or {}
         people.append({"provider_id": p.get("person_id"), "first_name": p.get("first_name"),
                        "last_name": p.get("last_name"), "name": p.get("full_name"),
                        "title": p.get("current_job_title"), "linkedin_url": p.get("linkedin_url")})
-    return people, (d.get("pagination") or {}).get("total_page") or 0
+    return people, (d.get("pagination") or {}).get("total_page") or 0, used
 
 
 def _email(d: dict) -> dict:

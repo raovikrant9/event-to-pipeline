@@ -16,8 +16,8 @@ straight into a sequencer.
              ▼
        50 people ──────────▶ 60 contacts ─────────────────────────▶ 90 export ──▶ 95 push
        booth staff + roster,   suppression → email → quality gate     exhibitors,   SmartLead
-       persona rules           → MX → verifiers → send | hold_<why>   contacts,     (optional)
-                                                                      sequencer CSV
+       persona rules           → MX → verifiers → send | hold_<why>   contacts,     96 linkedin
+                                                                      sequencer CSV  Outflo (optional)
 ```
 
 Built for **GTM engineers, RevOps teams and outbound agencies** who work events for themselves
@@ -80,14 +80,27 @@ python3 run.py init --from config/examples/industrial-equipment-show.yaml   # cr
 |---|---|---|
 | `SERPER_API_KEY` | finding each exhibitor's website, stages 20 + 45 ([serper.dev](https://serper.dev)) | ~$1 per 1,000 searches; up to 2 per exhibitor without a website |
 | `LLM_API_KEY` | the fit judge, stage 40 + 45. Any OpenAI-compatible API; DeepSeek by default (`LLM_BASE_URL`, `LLM_MODEL` to change) | well under a cent per exhibitor on DeepSeek |
-| `PROSPEO_API_KEY` | company rosters and work emails, stages 50 + 60 ([prospeo.io](https://prospeo.io)) | 1 credit per roster page; 1 credit per email, only when one is found |
+| **one of** `PROSPEO_API_KEY`, `APOLLO_API_KEY`, `HUNTER_API_KEY`, `PDL_API_KEY`, or none with a CSV export | company rosters and work emails, stages 50 + 60, from [the database you have](#your-contact-database) | differs a lot: [comparison](docs/CONFIG.md#enrichment-your-contact-database-stages-50--60) |
 | `KITT_API_KEY` / `MILLIONVERIFIER_API_KEY` | email verification, stage 60 (the ones listed in `contacts.verifiers`) | paid per check (see their pricing) |
 | `SMARTLEAD_API_KEY` | optional push to a campaign, stage 95 | your plan |
+| `OUTFLO_API_KEY` | optional LinkedIn push, stage 96 | your plan |
 
 You only need keys for the stages you run: stages 10–45 (the "is this floor worth it?" question)
 need only Serper and an LLM. Every paid stage prints its cost and stops unless you pass
 `--spend`. Searches, website reads, LLM verdicts and rosters are cached in `data/`, so re-running
 never pays twice.
+
+### Your contact database
+
+Use whichever one you already pay for. `init` asks, and you can change it any time:
+
+```bash
+python3 run.py database                    # lists the choices
+python3 run.py database apollo             # prospeo | apollo | hunter | pdl
+python3 run.py database csv people.csv     # anything else: ZoomInfo, Cognism, Clay, a CRM export...
+```
+
+Stages 10-45 don't need one, so you can judge the floor before deciding.
 
 ---
 
@@ -144,6 +157,13 @@ the event's terms, and use what you get to contact people about the event.
    python3 run.py push --campaign <id>             # dry run: shows what would go
    python3 run.py push --campaign <id> --confirm   # uploads; the campaign still won't send until you start it
    ```
+6. **LinkedIn for the rest (optional):** people with a profile but no usable email can go to an
+   [Outflo](https://outflo.io) campaign, with the messages from `linkedin:` in your config.
+   One-time setup: [docs/LINKEDIN.md](docs/LINKEDIN.md).
+   ```bash
+   python3 run.py linkedin                              # dry run: who, their messages, who was left out and why
+   python3 run.py linkedin --campaign <uuid> --confirm  # adds them; nothing sends until you launch it in Outflo
+   ```
 
 ---
 
@@ -156,10 +176,11 @@ the event's terms, and use what you get to contact people about the event.
 | **30 research** | Reads the homepage plus up to 5 subpages picked by link text (products, find-a-rep, distributors, careers, shop), and records which phrases from each `research.signals` family appear. | free |
 | **40 fit** | An LLM judges each exhibitor against your `icp:` from that evidence: what they sell, to whom, category, relevant to the event or not, **fit** (high/medium/low), hard exclusion, one-line reason, evidence, confidence. | 1 LLM call each |
 | **45 recheck** | Re-checks doubtful matches (judged not relevant to the event, low-confidence website, unreadable site) with the industry forced into the search. A new website is accepted only if it's a better match. | ≤2 searches + 1 LLM call per suspect |
-| **50 people** | For exhibitors at `icp.min_fit` or better: booth staff, then the company roster from Prospeo (no title filter), classified by your persona rules, booth staff first, capped per company. | 1 credit per roster page |
-| **60 contacts** | Suppression → email (portal, or Prospeo) → free quality gate → MX → verifiers. Ends in `send` or a `hold_<reason>`. | ≤1 credit per email found + 1 check per verifier |
+| **50 people** | For exhibitors at `icp.min_fit` or better: booth staff, then the company roster from your contact database (no title filter), classified by your persona rules, booth staff first, capped per company. | depends on the database |
+| **60 contacts** | Suppression → email (portal, or your database) → free quality gate → MX → verifiers. Ends in `send` or a `hold_<reason>`. | depends on the database + 1 check per verifier |
 | **90 export** | Three CSVs: exhibitors (best fit first), contacts (every decision), sequencer (sendable only). | free |
 | **95 push** | Sendable contacts not pushed before → a SmartLead campaign. Dry run unless `--confirm`; never starts the campaign. | your plan |
+| **96 linkedin** | People with a LinkedIn profile but no usable email → an Outflo campaign. Leaves out anyone suppressed or possibly at the wrong company. Dry run unless `--confirm`; never launches the campaign. | your plan |
 
 Each stage is one file in [stages/](stages/), documented at the top, and writes one JSON file in
 `data/<slug>/` keyed by exhibitor. Re-running a stage only does what's missing; `--force` redoes it.
@@ -171,7 +192,7 @@ The checks run cheapest first, so money is only spent on people who can still pa
 | Check | Fails as | Cost |
 |---|---|---|
 | Company domain on the suppression list | `hold_suppressed` | free |
-| No email from the portal and none found by Prospeo | `hold_no_email` | free (credits are charged only when found) |
+| No email from the portal and none in your database | `hold_no_email` | depends on the database |
 | The email itself is suppressed | `hold_suppressed` | free |
 | **Quality gate**: low-confidence website match, role mailbox (`info@`, `sales@`...), person name = company name, no usable first name | `hold_gate` + `hold_reason` | free |
 | Email domain has no MX records | `hold_no_mx` | free (DNS) |
@@ -207,9 +228,11 @@ One YAML file per event, `config/event.yaml` by default. Full reference in
 
 Stages never call a vendor directly; they import from
 [etp/providers/__init__.py](etp/providers/__init__.py), which lists the interface (`search`,
-`fetch`, `llm_json`, `roster`, `reveal_by_id`, `reveal_by_name`, `mx_hosts`, `verify`,
-`add_leads`). To use Apollo for rosters, Bing for search, another verifier or another sequencer,
-write a function with the same inputs and return shape and point the interface at it.
+`fetch`, `llm_json`, `mx_hosts`, `verify`, `add_leads`, `linkedin_add_leads`). To use Bing for
+search, another verifier or another sequencer, write a function with the same inputs and return
+shape and point the interface at it. Contact databases are a config choice; to add one, write a
+module like [etp/providers/apollo.py](etp/providers/apollo.py) and list it in
+[etp/providers/databases.py](etp/providers/databases.py).
 [etp/providers/demo.py](etp/providers/demo.py) is a complete second implementation to copy from.
 The LLM needs no code change at all: set `LLM_BASE_URL` and `LLM_MODEL` to any OpenAI-compatible
 API (OpenAI, Groq, Together, a local Ollama or vLLM server).
@@ -260,12 +283,14 @@ etp/
   people.py                  persona rules for picking people
   gate.py                    the free quality gate
   runner.py                  spend gate, spend ledger, resumable thread pool
-  providers/                 interface (__init__), serper, web, llm, prospeo, verify, smartlead, demo
+  providers/                 interface (__init__), serper, web, llm, verify, smartlead, outflo, demo;
+                             databases (the choice): prospeo, apollo, hunter, pdl, people_csv
   extractors/                csv_list, expocad, mapyourshow (+ browser snippet), detect
-stages/                      s10_exhibitors … s95_push, one file per stage
+stages/                      s10_exhibitors … s96_outflo_push, one file per stage
 config/examples/             two worked event configs
 examples/demo/               the invented exhibitor list + booth-staff export the demo uses
 docs/CONFIG.md               every config field explained
+docs/LINKEDIN.md             Outflo campaign setup
 tests/                       unit tests + demo end-to-end (python3 -m unittest discover tests)
 data/, exports/              your data (git-ignored)
 ```

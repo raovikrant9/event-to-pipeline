@@ -3,13 +3,15 @@
 
   python run.py demo                                   # whole pipeline offline on an invented event, no keys
   python run.py detect https://<event site>            # can we get this event's exhibitor list? (free)
-  python run.py init --from config/examples/<x>.yaml   # create config/event.yaml
+  python run.py init --from config/examples/<x>.yaml   # create config/event.yaml, asks which contact database you have
+  python run.py database [<name> [<csv file>]]         # show the choices / change it
   python run.py all                                    # stages 10 -> 60, stops before anything paid
   python run.py all --spend                            # ... and runs the paid parts
   python run.py stage s40_fit --spend --limit 10       # one stage
   python run.py status                                 # where the event is, spend per stage
   python run.py export [--min-fit high]                # exhibitors, contacts and sequencer CSVs
   python run.py push --campaign <id> [--confirm]       # sendable contacts -> SmartLead (dry run first)
+  python run.py linkedin --campaign <uuid> [--confirm] # people without a usable email -> Outflo (dry run first)
 
 Options that apply everywhere: --config <path> (default config/event.yaml, or $EVENT_CONFIG).
 """
@@ -30,9 +32,10 @@ if len(sys.argv) > 1 and sys.argv[1] == "demo":  # must be set before providers 
 
 from etp import config as config_mod  # noqa: E402
 from etp.common import demo_mode, load, say, state_dir  # noqa: E402
+from etp.providers import databases  # noqa: E402
 
 PIPELINE = ["s10_exhibitors", "s20_resolve", "s30_research", "s40_fit", "s45_recheck", "s50_people", "s60_contacts"]
-STAGES = PIPELINE + ["s90_export", "s95_push"]
+STAGES = PIPELINE + ["s90_export", "s95_push", "s96_outflo_push"]
 DEMO_CONFIG = ROOT / "config" / "examples" / "industrial-equipment-show.yaml"
 
 
@@ -69,6 +72,27 @@ def cmd_status(ctx: dict) -> None:
         say(f"   {st:14} " + ", ".join(f"{p} {n:g}" for p, n in provs.items()))
 
 
+def cmd_database(cfg_path: str | None, args: list[str]) -> None:
+    """Set the contact database: from the arguments, or by asking if someone is at the terminal."""
+    path = config_mod.path_for(cfg_path)
+    if not path.exists():
+        raise SystemExit(f"No config at {path}. Run: python run.py init")
+    if args:
+        name, file = args[0], (args[1] if len(args) > 1 else None)
+    elif sys.stdin.isatty():
+        name, file = databases.ask()
+    else:
+        return say("Which contact database do you have access to?\n" + databases.menu()
+                   + "\nSet it with: python run.py database <name>")
+    if name not in databases.DATABASES:
+        raise SystemExit(f"Unknown database {name!r}. Choices:\n" + databases.menu())
+    if name == "csv" and not file:
+        raise SystemExit("Give the file too: python run.py database csv <people.csv>")
+    databases.write(path, name, file)
+    key = None if name == "csv" else importlib.import_module(f"etp.providers.{name}").KEY
+    say(f"contact database: {name}" + (f". Put {key} in .env" if key else f" ({file})"))
+
+
 def cmd_demo() -> None:
     say("DEMO MODE: an invented event, invented companies on .test domains and invented people.\n"
         "No keys, no network, nothing spent.\n")
@@ -85,16 +109,17 @@ def cmd_demo() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["demo", "detect", "init", "all", "stage", "status", "export", "push"])
-    ap.add_argument("targets", nargs="*", help="stage name | event url")
+    ap.add_argument("command", choices=["demo", "detect", "init", "all", "stage", "status", "export", "push", "linkedin",
+                                        "database"])
+    ap.add_argument("targets", nargs="*", help="stage name | event url | database name")
     ap.add_argument("--config", help="event config (default config/event.yaml or $EVENT_CONFIG)")
     ap.add_argument("--from", dest="src", help="init: example config to copy")
     ap.add_argument("--spend", action="store_true", help="run the paid parts (otherwise stop and show the cost)")
     ap.add_argument("--force", action="store_true", help="redo work that is already done")
     ap.add_argument("--limit", type=int, help="only process the first N items in a stage")
     ap.add_argument("--min-fit", dest="min_fit", choices=["high", "medium", "low"], help="export: lowest fit to include")
-    ap.add_argument("--campaign", help="push: SmartLead campaign id")
-    ap.add_argument("--confirm", action="store_true", help="push: actually upload (otherwise a dry run)")
+    ap.add_argument("--campaign", help="push: SmartLead campaign id, linkedin: Outflo campaign uuid")
+    ap.add_argument("--confirm", action="store_true", help="push, linkedin: actually upload (otherwise a dry run)")
     a = ap.parse_args()
     opts = {k: v for k, v in vars(a).items() if k not in ("command", "targets", "config", "src")}
 
@@ -115,8 +140,11 @@ def main() -> None:
         src = src if src.is_absolute() else ROOT / src
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(src, dest)
-        return say(f"created {dest.relative_to(ROOT)} from {src.relative_to(ROOT)}. Edit `source:` and `icp:`, "
-                   "then: python run.py all")
+        say(f"created {dest.relative_to(ROOT)} from {src.relative_to(ROOT)}. Edit `source:` and `icp:`, "
+            "then: python run.py all\n")
+        return cmd_database(a.config, [])
+    if a.command == "database":
+        return cmd_database(a.config, a.targets)
     ctx = context(a.config)
     if a.command == "all":
         for s in PIPELINE:
@@ -132,6 +160,8 @@ def main() -> None:
         stage("s90_export", ctx, opts)
     elif a.command == "push":
         stage("s95_push", ctx, opts)
+    elif a.command == "linkedin":
+        stage("s96_outflo_push", ctx, opts)
 
 
 if __name__ == "__main__":

@@ -38,6 +38,17 @@ def classify(title: str | None, people_cfg: dict, small: bool = False) -> tuple[
     return None
 
 
+def same_person(a: dict, b: dict) -> bool:
+    """Same name. Some databases mask last names until you pay ('Do***e'): then compare what shows."""
+    x, y = (a.get("name") or "").lower(), (b.get("name") or "").lower()
+    if x == y:
+        return True
+    if ("*" in x) == ("*" in y):
+        return False
+    masked, full = (x, y) if "*" in x else (y, x)
+    return bool(re.fullmatch(re.sub(r"(\\\*)+", ".*", re.escape(masked)), full))
+
+
 def select(candidates: list[dict], people_cfg: dict, small: bool = False) -> list[dict]:
     """Classify, order (persona, then booth staff first) and cap per company."""
     picked = []
@@ -46,11 +57,15 @@ def select(candidates: list[dict], people_cfg: dict, small: bool = False) -> lis
         if r:
             picked.append({**c, "persona": r[0], "priority": r[1]})
     picked.sort(key=lambda p: (p["priority"], 0 if p.get("from_booth") else 1, p.get("name") or ""))
-    seen, out = set(), []
+    out: list[dict] = []
     for p in picked:
-        k = (p.get("name") or "").lower()
-        if k in seen:  # the same person from the booth list and the roster
+        twin = next((o for o in out if same_person(o, p)), None)
+        if twin is None:
+            out.append(p)
             continue
-        seen.add(k)
-        out.append(p)
+        # The same person from the booth list and the roster: keep one, with what each knows.
+        if not twin.get("email") and p.get("email"):
+            twin.update(email=p["email"], email_source=p.get("email_source"))
+        for k in ("provider_id", "database", "linkedin_url"):
+            twin[k] = twin.get(k) or p.get(k)
     return out[: int(people_cfg.get("per_company_cap") or 4)]

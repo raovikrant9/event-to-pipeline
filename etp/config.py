@@ -12,11 +12,13 @@ from pathlib import Path
 import yaml
 
 from .common import ROOT, env
+from .providers.databases import DATABASES
 
 DEFAULT = ROOT / "config" / "event.yaml"
 FIT_LEVELS = ["high", "medium", "low"]
 SOURCES = ("csv", "expocad", "mapyourshow")
 VERIFIERS = ("kitt", "millionverifier")
+LINKEDIN_FIELDS = ("first_name", "company", "title", "booth", "what_they_sell", "event")
 
 
 def path_for(arg: str | None = None) -> Path:
@@ -77,4 +79,17 @@ def check(cfg: dict) -> list[str]:
     bad = [v for v in (cfg.get("contacts") or {}).get("verifiers") or [] if v not in VERIFIERS]
     if bad:
         errs.append(f"contacts.verifiers: unknown {bad} (known: {', '.join(VERIFIERS)})")
+    enr = cfg.get("enrichment") or {}
+    if enr.get("database") and enr["database"] not in DATABASES:
+        errs.append(f"enrichment.database: unknown {enr['database']!r} (known: {', '.join(DATABASES)})")
+    if enr.get("database") == "csv" and not enr.get("file"):
+        errs.append("`enrichment.file` (your people export) is required for enrichment.database csv")
+    li = cfg.get("linkedin")
+    if li:
+        if not li.get("note"):
+            errs.append("`linkedin.note` (the connection request text) is required when `linkedin` is set")
+        for k in ("note", "followup"):
+            bad = [f for f in re.findall(r"\{([^}]*)\}", li.get(k) or "") if f not in LINKEDIN_FIELDS]
+            if bad:
+                errs.append(f"linkedin.{k}: unknown fields {bad} (known: {', '.join(LINKEDIN_FIELDS)})")
     return errs
